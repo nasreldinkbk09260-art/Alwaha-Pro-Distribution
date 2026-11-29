@@ -9,12 +9,11 @@ This repository hosts public, verified Alwaha-Pro release artifacts only.
 The application source code remains in the separate `Alwaha-Pro` source repository.
 Do not upload source archives, signing keystores, passwords, API secrets, or private build credentials here.
 
-## Latest Android release
+## Download Android beta releases
 
-- [Download the Android APK](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases/latest/download/Alwaha-Pro-Android.apk)
-- [APK SHA-256 checksum](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases/latest/download/Alwaha-Pro-Android.apk.sha256)
-- [APK signing certificate information](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases/latest/download/APK-SIGNING-CERTIFICATE.txt)
-- [All public releases](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
+- [Browse all public Android releases](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
+
+Choose the newest release marked **Pre-release**, then download the APK, its SHA-256 sidecar, and the signing certificate from that same release. The `releases/latest/download` URL is reserved for GitHub's latest non-prerelease release, so it is not used for beta downloads.
 
 ## Verify an APK
 
@@ -24,4 +23,4 @@ Download `Alwaha-Pro-Android.apk` and `Alwaha-Pro-Android.apk.sha256` from the s
 sha256sum -c Alwaha-Pro-Android.apk.sha256
 ```
 
-The signing certificate file is informational and should be compared with the certificate of an already-installed app before attempting an in-place update.
+Compare the attached signing certificate information with the certificate of an already-installed app before attempting an in-place update.
