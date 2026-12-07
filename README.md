@@ -11,7 +11,9 @@ Do not upload source archives, signing keystores, passwords, API secrets, or pri
 
 ## Download Android beta releases
 
+- [Download the current verified beta — v3.0.4-beta.1486](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases/tag/v3.0.4-beta.1486)
 - [Browse all public Android releases](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
+- [Official Alwaha-Pro website](https://alwaha-pro.pages.dev/)
 
 Choose the newest release marked **Pre-release**, then download the APK, its SHA-256 sidecar, and the signing certificate from that same release. The `releases/latest/download` URL is reserved for GitHub's latest non-prerelease release, so it is not used for beta downloads.
 
@@ -31,4 +33,4 @@ Alwaha-Pro's original application code, brand, original interface designs, proje
 
 Third-party libraries, fonts, icons, and bundled components remain subject to their own upstream licenses and notices. This notice does not override or remove any third-party license.
 
-See the [official Terms of Use](https://nasreldinkbk09260-art.github.io/Alwaha-Pro/official/terms.html) for the current user-facing terms. The website host is being migrated separately; the source repository and this distribution repository have different visibility and purposes.
+See the [official Terms of Use](https://alwaha-pro.pages.dev/official/terms.html) for the current user-facing terms. The official website is hosted separately on Cloudflare Pages; the source repository and this public distribution repository have different visibility and purposes.
