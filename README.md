@@ -14,6 +14,9 @@ Do not upload source archives, signing keystores, passwords, API secrets, or pri
 - [Download the current verified beta — v3.0.4-beta.1486](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases/tag/v3.0.4-beta.1486)
 - [Browse all public Android releases](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
 - [Official Alwaha-Pro website](https://alwaha-pro.pages.dev/)
+- [Official Facebook page](https://www.facebook.com/share/1HweNWAsqA/)
+- [Recommend Alwaha-Pro](https://alwaha-pro.pages.dev/official/#recommend)
+- [Official support email](mailto:AlwahaPro.app@gmail.com)
 - Official support and inquiries: [AlwahaPro.app@gmail.com](mailto:AlwahaPro.app@gmail.com)
 
 Choose the newest release marked **Pre-release**, then download the APK, its SHA-256 sidecar, and the signing certificate from that same release. The `releases/latest/download` URL is reserved for GitHub's latest non-prerelease release, so it is not used for beta downloads.
