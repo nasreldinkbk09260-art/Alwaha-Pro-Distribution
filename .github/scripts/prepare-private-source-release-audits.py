@@ -135,4 +135,11 @@ patch(
     "reconciliation same-repository publish gate",
 )
 
+patch(
+    "scripts/runtime-boot-audit.mjs",
+    """['market schema detection and listing queries have finite deadlines',marketBody.includes('alwahaUiDeadline(detectMarketLifecycleSchema(),4500,false)')&&marketBody.includes("alwahaUiDeadline(supabaseFetch('products?")&&marketBody.includes('9500,null)')],""",
+    """['market listing query and global Supabase requests use finite deadlines',marketBody.includes("alwahaUiDeadline(supabaseFetch('products?")&&marketBody.includes('9500,null)')&&html.includes("new Error('Alwaha request timed out')")&&html.includes('}, 8000);')],""",
+    "market listing and shared fetch timeout audit",
+)
+
 print("PUBLIC_DISTRIBUTION_AUDIT_FIXTURE=READY")
