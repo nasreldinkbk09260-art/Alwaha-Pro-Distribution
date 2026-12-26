@@ -72,7 +72,7 @@ patch(
 )
 patch(
     "scripts/release-preflight.mjs",
-    r'''!workflow.includes("  pull_request:\\n    branches:\\n      - main")''',
+    r'''!workflow.includes("  pull_request:\n    branches:\n      - main")''',
     r'''workflow.includes("  pull_request:")||!workflow.includes("  workflow_dispatch:")''',
     "main-only distribution trigger and no PR build",
 )
