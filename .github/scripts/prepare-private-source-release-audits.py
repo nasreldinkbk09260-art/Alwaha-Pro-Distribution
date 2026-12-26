@@ -11,8 +11,8 @@ text = WORKFLOW.read_text(encoding="utf-8")
 
 # Remove this runner-only step from the workflow fixture so policy checks see
 # only the real public workflow, not the helper's own implementation text.
-start_marker = "\\n      - name: Prepare release checks for public distribution repository"
-next_marker = "\\n      - name: Set up Deno for Edge Function type checks"
+start_marker = "\n      - name: Prepare release checks for public distribution repository"
+next_marker = "\n      - name: Set up Deno for Edge Function type checks"
 start = text.find(start_marker)
 if start < 0 or text.find(start_marker, start + 1) >= 0:
     raise SystemExit("Expected exactly one release-audit preparation step in workflow fixture.")
