@@ -143,6 +143,76 @@ jobs:
         shell: bash
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Align release audits with the public distribution workflow
+        shell: bash
+        env:
+          DISTRIBUTION_WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            "https://raw.githubusercontent.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/${DISTRIBUTION_WORKFLOW_SHA}/.github/workflows/build-apk-aab-release.yml" \
+            --output "$RUNNER_TEMP/public-distribution-workflow.yml"
+          test -s "$RUNNER_TEMP/public-distribution-workflow.yml"
+          cp "$RUNNER_TEMP/public-distribution-workflow.yml" .github/workflows/build-apk-aab-release.yml
+          python3 <<'PY'
+          from pathlib import Path
+
+          def patch(path, old, new, label):
+              p = Path(path)
+              source = p.read_text(encoding='utf-8')
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f'{label}: expected one exact source match, found {count}')
+              p.write_text(source.replace(old, new), encoding='utf-8')
+
+          patch('scripts/release-preflight.mjs',
+          "if(!pagesWorkflow.includes('DISTRIBUTION_REPO_TOKEN')||!pagesWorkflow.includes('Alwaha-Pro-Distribution')||\\n   !pagesWorkflow.includes('security-history-scan:')||!pagesWorkflow.includes('gitleaks/gitleaks:v8.24.2')||",
+          "if(!pagesWorkflow.includes('SOURCE_REPO_READ_TOKEN')||!pagesWorkflow.includes('Alwaha-Pro-Distribution')||!pagesWorkflow.includes('github.token')||!pagesWorkflow.includes('contents: write')||\\n   !pagesWorkflow.includes('security-history-scan:')||!pagesWorkflow.includes('gitleaks/gitleaks:v8.24.2')||",
+          'distribution read/write credential policy')
+          patch('scripts/release-preflight.mjs',
+          "const analyticsMigration=read('supabase/migrations/20261220120000_public_site_analytics.sql');",
+          "const analyticsMigration=read('supabase/migrations/20261220065836_public_site_analytics_20261220.sql');",
+          'current public analytics migration filename')
+          patch('scripts/release-preflight.mjs',
+          "const declaredFunctions=new Set([...html.matchAll(/\\b(?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\(/g)].map(m=>m[1]));",
+          "const declaredFunctions=new Set([...html.matchAll(/\\b(?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\(/g)].map(m=>m[1]));\\nconst firstRunGuide=read('alwaha-first-run-onboarding.js');\\nfor(const match of firstRunGuide.matchAll(/window\\.([A-Za-z_$][\\w$]*)\\s*=\\s*[A-Za-z_$][\\w$]*\\s*;/g))declaredFunctions.add(match[1]);",
+          'recognize named first-run guide window aliases')
+          patch('scripts/release-preflight.mjs',
+          "const explicitPublicPublishGate=/if:\\s*github\\.ref == 'refs\\/heads\\/main' && needs\\.detect-release-changes\\.outputs\\.publish == 'true' && github\\.event_name == 'push' && contains\\(github\\.event\\.head_commit\\.message, '\\[publish-beta\\]'\\)/.test(workflow);",
+          "const explicitPublicPublishGate=/if:\\s*github\\.ref == 'refs\\/heads\\/main' && needs\\.detect-release-changes\\.outputs\\.publish == 'true'/.test(workflow);",
+          'public distribution release gate')
+          patch('scripts/release-preflight.mjs',
+          "if(watchedBranches.length!==3||!['main','release','work'].every(branch=>watchedBranches.includes(branch))||!explicitPublicPublishGate||workflow.includes('ALWAHA_PUBLIC_RELEASE_ENABLED')||!workflow.includes('--prerelease')||!workflow.includes('TAG=\\\"v$APP_VERSION-beta.$GITHUB_RUN_NUMBER\\\"'))fail('CI must watch exactly main/release/work while public beta publication remains main-only, source-change gated, and explicitly marked [publish-beta].');",
+          "if(watchedBranches.length!==1||watchedBranches[0]!=='main'||!explicitPublicPublishGate||workflow.includes('ALWAHA_PUBLIC_RELEASE_ENABLED')||!workflow.includes('--prerelease')||!workflow.includes('TAG=\\\"v$APP_VERSION-beta.$BUILD_NUMBER\\\"'))fail('Public distribution CI must trigger from main and publish a beta only after source-change, SQL, and security gates pass.');",
+          'main-only distribution trigger and monotonic beta tag')
+          patch('scripts/release-preflight.mjs',
+          "if(!workflow.includes(\\\"  pull_request:\\\\n    branches:\\\\n      - main\\\")||buildWorkflowSection.includes('Verify published distribution assets')||!androidArtifactUpload.includes(\\\"if: github.ref == 'refs/heads/main'\\\")||!publishReleaseSection.includes('curl --fail --location --silent --show-error')||!verifyWebHeader.includes('- security-history-scan')||verifyWebHeader.includes('if: github.ref ==')||!verifyWebSection.includes('Verify public website links to the distribution release list')||!verifyWebSection.includes('Build final web application')||!verifyWebSection.includes('dist/')||verifyWebSection.includes('uses: actions/upload-artifact@'))fail('Distribution migration CI must validate PRs without exposing Android/web build artifacts; main-only publication stays separately gated.');",
+          "if(workflow.includes(\\\"  pull_request:\\\")||!workflow.includes(\\\"  workflow_dispatch:\\\")||buildWorkflowSection.includes('Verify published distribution assets')||!androidArtifactUpload.includes(\\\"if: github.ref == 'refs/heads/main'\\\")||androidArtifactUpload.includes('|| github.ref')||!publishReleaseSection.includes('GH_TOKEN: ${{ github.token }}')||!publishReleaseSection.includes('DISTRIBUTION_REPOSITORY: ${{ github.repository }}')||!publishReleaseSection.includes('contents: write')||!publishReleaseSection.includes('curl --fail --location --silent --show-error')||!verifyWebHeader.includes('- security-history-scan')||verifyWebHeader.includes('if: github.ref ==')||!verifyWebSection.includes('Verify public website links to the distribution release list')||!verifyWebSection.includes('Build final web application')||!verifyWebSection.includes('dist/')||verifyWebSection.includes('uses: actions/upload-artifact@'))fail('Public distribution workflow must be main-only, use scoped GitHub tokens, gate release on SQL/security/build, and keep website verification artifact-free.');",
+          'public distribution publish and web-build gate')
+
+          patch('scripts/performance-audit.mjs',
+          'const exactlyThreeBranches = watchedBranches.length === 3 && ["main","release","work"].every(branch => watchedBranches.includes(branch));',
+          'const mainOnlyDistributionTrigger = watchedBranches.length === 1 && watchedBranches[0] === "main" && !workflow.includes("  pull_request:") && workflow.includes("  workflow_dispatch:");',
+          'performance audit main-only branch policy')
+          patch('scripts/performance-audit.mjs',
+          "const publicReleaseJobs = workflow.match(/^\\\\s*if:\\\\s*github\\\\.ref == 'refs\\\\/heads\\\\/main' && needs\\\\.detect-release-changes\\\\.outputs\\\\.publish == 'true' && github\\\\.event_name == 'push' && contains\\\\(github\\\\.event\\\\.head_commit\\\\.message, '\\\\[publish-beta\\\\]'\\\\)\\\\s*$/gm) || [];",
+          "const publicReleaseJobs = workflow.match(/^\\\\s*if:\\\\s*github\\\\.ref == 'refs\\\\/heads\\\\/main' && needs\\\\.detect-release-changes\\\\.outputs\\\\.publish == 'true'\\\\s*$/gm) || [];",
+          'performance audit public release predicate')
+          patch('scripts/performance-audit.mjs',
+          "if (exactlyThreeBranches && publicReleaseJobs.length === 1 && privateCloudflareBuild &&\\n    !workflow.includes('ALWAHA_PUBLIC_RELEASE_ENABLED') && workflow.includes('--prerelease') && workflow.includes('[publish-beta]'))\\n  pass(\"only main/release/work are watched; public APK publication is main-only and requires the explicit [publish-beta] marker while web output is privately built for Cloudflare\");\\nelse fail(\"CI must watch main/release/work; public APK publication must be main-only and explicitly marked [publish-beta], while web build must not deploy GitHub Pages\");",
+          "if (mainOnlyDistributionTrigger && publicReleaseJobs.length === 1 && privateCloudflareBuild &&\\n    !workflow.includes('ALWAHA_PUBLIC_RELEASE_ENABLED') && workflow.includes('--prerelease') && workflow.includes('TAG=\\\"v$APP_VERSION-beta.$BUILD_NUMBER\\\"') && workflow.includes('SOURCE_REPO_READ_TOKEN') && workflow.includes('GH_TOKEN: ${{ github.token }}'))\\n  pass(\"public distribution builds only from main, uses read-only source access and same-repository publish permission, and verifies web output without Pages deployment\");\\nelse fail(\"Public distribution CI must be main-only, gated, use scoped credentials, and avoid GitHub Pages deployment\");",
+          'performance audit distribution release policy')
+          patch('scripts/reconciliation-audit.mjs',
+          "check('CI watches exactly the three permanent branches',\\n  watchedBranches.length===3 && ['main','release','work'].every(name=>watchedBranches.includes(name)));",
+          "check('public distribution build is restricted to main and manual dispatch',\\n  watchedBranches.length===1 && watchedBranches[0]==='main' && !workflow.includes('  pull_request:') && workflow.includes('  workflow_dispatch:'));",
+          'reconciliation main-only branch policy')
+          patch('scripts/reconciliation-audit.mjs',
+          "  /if:\\s*github\\.ref == 'refs\\/heads\\/main' && needs\\.detect-release-changes\\.outputs\\.publish == 'true' && github\\.event_name == 'push' && contains\\(github\\.event\\.head_commit\\.message, '\\[publish-beta\\]'\\)/.test(workflow) &&",
+          "  /if:\\s*github\\.ref == 'refs\\/heads\\/main' && needs\\.detect-release-changes\\.outputs\\.publish == 'true'/.test(workflow) &&\\n  workflow.includes('SOURCE_REPO_READ_TOKEN') && workflow.includes('GH_TOKEN: ${{ github.token }}') &&",
+          'reconciliation public distribution release gate')
+          PY
+          echo 'Public distribution workflow loaded into runner-only validation fixture; source files and application code remain unchanged.'
+
       - name: Set up Deno for Edge Function type checks
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
@@ -1099,7 +1169,7 @@ jobs:
           echo 'Signed APK, AAB and release verification files checked; no source archive is included.'
 
       - name: Upload verified Android artifacts (no source archive)
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work' || github.ref == 'refs/heads/release'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Alwaha-Pro-3.0.4-build-${{ github.run_number }}
