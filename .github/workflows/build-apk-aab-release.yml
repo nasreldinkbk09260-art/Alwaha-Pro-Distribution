@@ -219,6 +219,15 @@ jobs:
           "!publishReleaseSection.includes('GH_TOKEN: ${{ github.token }}')||!publishReleaseSection.includes('DISTRIBUTION_REPOSITORY: ${{ github.repository }}')||!publishReleaseSection.includes('contents: write')||!publishReleaseSection.includes('curl --fail --location --silent --show-error')",
           'same-repository scoped release publishing policy')
 
+          patch('scripts/release-preflight.mjs',
+          "if(watchedBranches.length!==1",
+          "console.log('PUBLIC_RELEASE_POLICY_DEBUG',JSON.stringify({watchedBranches,explicitPublicPublishGate,legacyFlag:workflow.includes('ALWAHA_PUBLIC_RELEASE_ENABLED'),prerelease:workflow.includes('--prerelease'),tag:workflow.includes('TAG=\"v$APP_VERSION-beta.$BUILD_NUMBER\"')}));if(watchedBranches.length!==1",
+          'diagnostic public release policy')
+          patch('scripts/release-preflight.mjs',
+          "if(workflow.includes(\"  pull_request:\")",
+          "console.log('PUBLIC_DISTRIBUTION_GATES_DEBUG',JSON.stringify({pullRequest:workflow.includes(\"  pull_request:\"),manualDispatch:workflow.includes(\"  workflow_dispatch:\"),forbiddenBuildCheck:buildWorkflowSection.includes('Verify published distribution assets'),artifactMain:androidArtifactUpload.includes(\"if: github.ref == 'refs/heads/main'\"),artifactOther:androidArtifactUpload.includes('|| github.ref'),publishCurl:publishReleaseSection.includes('curl --fail --location --silent --show-error'),verifyHistory:verifyWebHeader.includes('- security-history-scan'),verifyHeaderIf:verifyWebHeader.includes('if: github.ref =='),verifyWebsite:verifyWebSection.includes('Verify public website links to the distribution release list'),verifyBuild:verifyWebSection.includes('Build final web application'),verifyDist:verifyWebSection.includes('dist/'),verifyArtifact:verifyWebSection.includes('uses: actions/upload-artifact@')}));if(workflow.includes(\"  pull_request:\")",
+          'diagnostic public distribution gates')
+
           patch('scripts/performance-audit.mjs',
           'const exactlyThreeBranches = watchedBranches.length === 3 && ["main","release","work"].every(branch => watchedBranches.includes(branch));',
           'const mainOnlyDistributionTrigger = watchedBranches.length === 1 && watchedBranches[0] === "main" && !workflow.includes("  pull_request:") && workflow.includes("  workflow_dispatch:");',
