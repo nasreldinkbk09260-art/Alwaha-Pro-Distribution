@@ -150,6 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --silent --show-error \
+            --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
             "https://raw.githubusercontent.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/${DISTRIBUTION_WORKFLOW_SHA}/.github/workflows/build-apk-aab-release.yml" \
             --output "$RUNNER_TEMP/public-distribution-workflow.yml"
           test -s "$RUNNER_TEMP/public-distribution-workflow.yml"
