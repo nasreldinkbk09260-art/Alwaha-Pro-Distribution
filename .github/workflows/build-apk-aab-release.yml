@@ -113,9 +113,11 @@ jobs:
         run: |
           set -euo pipefail
           # The public-site analytics migration was renamed in source main; keep the SQL harness aligned without changing app source.
-          sed 's/20261220120000_public_site_analytics\.sql/20261220065836_public_site_analytics_20261220.sql/g' scripts/ci-validate-supabase-sql.sh > "$RUNNER_TEMP/ci-validate-supabase-sql.sh"
-          grep -Fq 'APPLY TEST MIGRATION: 20261220065836_public_site_analytics_20261220.sql' "$RUNNER_TEMP/ci-validate-supabase-sql.sh"
-          bash "$RUNNER_TEMP/ci-validate-supabase-sql.sh"
+          TEMP_SQL_SCRIPT="$GITHUB_WORKSPACE/scripts/ci-validate-supabase-sql.public-runner.sh"
+          trap 'rm -f "$TEMP_SQL_SCRIPT"' EXIT
+          sed 's/20261220120000_public_site_analytics\.sql/20261220065836_public_site_analytics_20261220.sql/g' scripts/ci-validate-supabase-sql.sh > "$TEMP_SQL_SCRIPT"
+          grep -Fq 'APPLY TEST MIGRATION: 20261220065836_public_site_analytics_20261220.sql' "$TEMP_SQL_SCRIPT"
+          bash "$TEMP_SQL_SCRIPT"
 
   build-android:
     needs: sql-regression
