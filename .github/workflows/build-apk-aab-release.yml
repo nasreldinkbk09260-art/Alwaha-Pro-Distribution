@@ -788,6 +788,14 @@ jobs:
           print('Launcher resources copied from repository icon.png; source icon was not modified.')
           PY
 
+      - name: Calculate monotonic Android version code
+        id: build-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$((2000 + GITHUB_RUN_NUMBER))
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
       - name: Configure Android ID, version and release signing
         shell: bash
         env:
@@ -795,7 +803,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
-          VERSION_CODE: ${{ 2000 + github.run_number }}
+          VERSION_CODE: ${{ steps.build-version.outputs.version_code }}
           VERSION_NAME: '3.0.4'
           APP_ID: 'pro.alwaha.app'
         run: |
