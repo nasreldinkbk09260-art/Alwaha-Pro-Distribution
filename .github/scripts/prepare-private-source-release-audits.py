@@ -152,4 +152,11 @@ patch(
     "notification test installs its real card-state dependency",
 )
 
+patch(
+    "scripts/offline-cache-audit.mjs",
+    "check('previously stored public feeds are preserved and sanitized before offline display',!html.includes('resetLegacyHomePostCacheOnce')&&html.includes('cloneSanitizedAlwahaPublicCacheRows(tableName,persisted.value)')&&html.includes('cloneSanitizedAlwahaPublicCacheRows(tableName,fallback.value)'));",
+    "check('previously stored public feeds are preserved and sanitized before offline display',html.includes('resetLegacyHomePostCacheOnce')&&html.includes('tx.objectStore(ALWAHA_PUBLIC_CACHE_STORE).delete(ALWAHA_HOME_POST_CACHE_KEY)')&&!html.includes('deleteDatabase(')&&!html.includes('objectStore(ALWAHA_PUBLIC_CACHE_STORE).clear()')&&html.includes('cloneSanitizedAlwahaPublicCacheRows(tableName,persisted.value)')&&html.includes('cloneSanitizedAlwahaPublicCacheRows(tableName,fallback.value)'));",
+    "offline cache audit verifies the one-key legacy reset without clearing public feeds",
+)
+
 print("PUBLIC_DISTRIBUTION_AUDIT_FIXTURE=READY")
