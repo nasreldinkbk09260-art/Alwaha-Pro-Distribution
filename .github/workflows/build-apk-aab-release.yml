@@ -1,0 +1,1405 @@
+name: Alwaha-Pro • APK/AAB CI + main-only website publish
+# This branch includes exit-dialog persistence and fullscreen modal recovery regression tests.\n# CI gates include the added back-navigation runtime acceptance scenarios.\n# Keep branch validation aligned with the latest runtime test harness.
+# Runtime test harness newline matcher has been normalized.
+# Fullscreen audit follows the shared modal-stack close behavior.
+
+# This workflow runs in the public distribution repository and checks out the private source with a read-only token.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: alwaha-pro-android-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  JAVA_VERSION: '21'
+  APP_VERSION: '3.0.4'
+  APP_ID: 'pro.alwaha.app'
+
+jobs:
+  detect-release-changes:
+    name: Detect whether public artifacts need publishing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.detect.outputs.publish }}
+    steps:
+      - name: Checkout complete history for push comparison
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nasreldinkbk09260-art/Alwaha-Pro
+          ref: main
+          token: ${{ secrets.SOURCE_REPO_READ_TOKEN || secrets.ALWAHA_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ_TOKEN || secrets.DISTRIBUTION_SOURCE_READ_TOKEN }}
+          fetch-depth: 0
+      - name: Detect publishable source changes
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "push" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The repository owner may explicitly request a beta even for a release-policy-only commit.
+          if [[ "$COMMIT_MESSAGE" == *"[publish-beta]"* ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] || [[ ! "$CURRENT_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t changed_files < <(git diff --name-only "$BEFORE_SHA" "$CURRENT_SHA")
+          if (("${#changed_files[@]}" == 0)); then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif printf '%s\n' "${changed_files[@]}" | grep -Eqv '(^docs/|^official-site/|(^|/)[^/]+\.md$|^\.github/workflows/.*\.ya?ml$|^scripts/(release-preflight|performance-audit|reconciliation-audit|call-controls-runtime-test|smart-assistant-runtime-test|button-route-inventory-audit|critical-action-route-runtime-test)\.mjs$)'; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  sql-regression:
+    name: Validate marketplace SQL on disposable PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16.4
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: alwaha_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d alwaha_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: alwaha_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nasreldinkbk09260-art/Alwaha-Pro
+          ref: main
+          token: ${{ secrets.SOURCE_REPO_READ_TOKEN || secrets.ALWAHA_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ_TOKEN || secrets.DISTRIBUTION_SOURCE_READ_TOKEN }}
+          fetch-depth: 0
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client
+          fi
+          psql --version
+      - name: Run marketplace migration and retention behavior tests
+        shell: bash
+        run: bash scripts/ci-validate-supabase-sql.sh
+
+  build-android:
+    needs: sql-regression
+    outputs:
+      source_sha: ${{ steps.source-revision.outputs.sha }}
+    name: Build and verify signed Android APK/AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nasreldinkbk09260-art/Alwaha-Pro
+          ref: main
+          token: ${{ secrets.SOURCE_REPO_READ_TOKEN || secrets.ALWAHA_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ_TOKEN || secrets.DISTRIBUTION_SOURCE_READ_TOKEN }}
+          fetch-depth: 0
+
+      - name: Record exact private source revision
+        id: source-revision
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Deno for Edge Function type checks
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check authenticated admin API
+        run: deno check --node-modules-dir=auto supabase/functions/admin-api/index.ts
+      - name: Type-check and enforce internal-only AI supervisor invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE=supabase/functions/admin-ai-supervisor/index.ts
+          test -s "$FILE"
+          deno check --node-modules-dir=auto "$FILE"
+          grep -Fq 'const internalModelConfigured = false;' "$FILE"
+          grep -Fq 'autoExecute: false' "$FILE"
+          grep -Fq 'dailyReviewEnabled: false' "$FILE"
+          grep -Fq 'executed: false' "$FILE"
+          if grep -Eq 'api\\.openai\\.com|OPENAI_API_KEY|openai/v1/responses' "$FILE"; then
+            echo "External model provider reference found in the internal-only supervisor."
+            exit 1
+          fi
+      - name: Type-check authenticated ICE and public quota configuration API
+        run: deno check --node-modules-dir=auto supabase/functions/call-config/index.ts
+      - name: Type-check username registration and login API
+        run: deno check --node-modules-dir=auto supabase/functions/username-auth/index.ts
+      - name: Type-check authenticated profile update API
+        run: deno check --node-modules-dir=auto supabase/functions/profile-update/index.ts
+      - name: Type-check authenticated support ticket API
+        run: deno check --node-modules-dir=auto supabase/functions/support-tickets/index.ts
+      - name: Type-check authenticated native push device API
+        run: deno check --node-modules-dir=auto supabase/functions/push-devices/index.ts
+      - name: Type-check authenticated generic push dispatch API
+        run: deno check --node-modules-dir=auto supabase/functions/push-dispatch/index.ts
+      - name: Type-check authenticated persistent call invitation API
+        run: deno check --node-modules-dir=auto supabase/functions/call-invites/index.ts
+      - name: Type-check server-only Firebase Cloud Messaging helper
+        run: deno check --node-modules-dir=auto supabase/functions/_shared/fcm.ts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Validate project files and versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s index.html
+          test -s official-site/index.html
+          test -s official-site/child-safety.html
+          test -s manifest.json
+          test -s sw.js
+          test -s alwaha-first-run-onboarding.js
+          test -s scripts/first-run-onboarding-runtime-test.mjs
+          test -s scripts/auth-registration-runtime-test.mjs
+          test -s icon.png
+          test -s package.json
+          test -s capacitor.config.json
+          test -s scripts/build-web.mjs
+          test -s scripts/native-back-handler.mjs
+          test -s scripts/android/AlwahaAudioRoutePlugin.java
+          test -s scripts/android/AlwahaLocalNetworkPlugin.java
+          test -s scripts/local-network-native-audit.mjs
+          test -s games.js
+          test -s production-polish.js
+          test -s alwaha-call-feedback.js
+          test -s scripts/call-signaling-runtime-test.mjs
+          test -s scripts/adaptive-video-quality-runtime-test.mjs
+          test -s compatibility.js
+          test -s alwaha-local-vault.js
+          test -s alwaha-experience.js
+          test -s alwaha-modal-shell.js
+          test -s alwaha-runtime-guard.js
+          test -s scripts/offline-cache-audit.mjs
+          test -s alwaha-kids-room.js
+          test -s scripts/marketplace-ui-acceptance.mjs
+          test -s scripts/marketplace-guest-access-audit.mjs
+          test -s supabase/migrations/20261206010000_marketplace_guest_buyer_permanent_seller.sql
+          test -s supabase/tests/20261206010000_marketplace_guest_buyer_permanent_seller.sql
+          test -s docs/MARKETPLACE-GUEST-BUYER-ACCEPTANCE-20261206-AR.md
+          test -s docs/MARKETPLACE-CHECKPOINT-20261109-AR.md
+          test -s scripts/compatibility-audit.mjs
+          test -s assets/sounds/saffron_tide.mp3
+          test -s assets/sounds/marimba_bloom.mp3
+          test -s assets/backgrounds/bg-nebula.webp
+          test -s assets/backgrounds/bg-aurora.webp
+          test -s assets/backgrounds/bg-underwater.webp
+          test -s alwaha-theme-system.css
+          test -s supabase/migrations/20261013235236_multiplayer_game_rooms_v283.sql
+          test -s supabase/migrations/20261014192321_username_follows_call_features_20261014090000.sql
+          test -s supabase/migrations/20261007082734_20261005000000_fix_like_count_security.sql
+          test -s supabase/migrations/20261011204819_secure_contact_privacy_defaults.sql
+          test -s supabase/migrations/20261014193854_legacy_archive_api_access_hardening.sql
+          test -s supabase/migrations/20261014194007_safe_public_directory_invoker.sql
+          test -s supabase/migrations/20261014194053_app_settings_api_privacy.sql
+          test -s supabase/migrations/20261014194820_release_policy_performance_cleanup.sql
+          test -s supabase/migrations/20261014194848_rls_initplan_optimization.sql
+          test -s supabase/migrations/20261014195018_game_room_join_game_validation.sql
+          test -s supabase/migrations/20261014195108_game_room_join_rpc_compatibility.sql
+          test -s supabase/migrations/20261014195445_friend_request_column_privileges.sql
+          test -s supabase/migrations/20261014195540_friend_request_policy_consolidation.sql
+          test -s supabase/migrations/20261014232322_notification_fail_safe.sql
+          test -s supabase/migrations/20261029121330_add_marketplace_foreign_key_indexes.sql
+          test -s supabase/migrations/20261029035135_marketplace_lifecycle_reviews.sql
+          test -s supabase/migrations/20261029035414_marketplace_review_privacy_rpc.sql
+          test -s supabase/migrations/20261029121330_add_marketplace_foreign_key_indexes.sql
+          test -s supabase/migrations/20261014195445_friend_request_column_privileges.sql
+          test -s supabase/migrations/20261014195540_friend_request_policy_consolidation.sql
+          test -s supabase/migrations/20261101022015_marketplace_conversation_messaging.sql
+          test -s supabase/migrations/20261101022031_marketplace_conversation_policy_owner_fix.sql
+          test -s supabase/migrations/20261101210000_marketplace_transaction_archive_and_call_auth.sql
+          test -s supabase/migrations/20261102010000_legacy_client_privileges_hardening.sql
+          test -s supabase/migrations/20261102100000_marketplace_retention_policy_and_cleanup.sql
+          test -s supabase/migrations/20261102150000_products_seller_email_privacy.sql
+          test -s supabase/tests/20261102150000_products_seller_email_privacy.sql
+          test -s supabase/tests/20261102160000_marketplace_snapshot_column_privileges.sql
+          test -s supabase/tests/20261102170000_marketplace_nonfriend_conversation.sql
+          test -s supabase/migrations/20261113010000_marketplace_and_message_write_privileges.sql
+          test -s supabase/tests/20261113010000_marketplace_and_message_write_privileges.sql
+          test -s supabase/migrations/20261113020000_profile_verification_submission_privileges.sql
+          test -s supabase/tests/20261113020000_profile_verification_submission_privileges.sql
+          test -s supabase/migrations/20261113030000_marketplace_chat_notification_column_privileges.sql
+          test -s supabase/tests/20261113030000_marketplace_chat_notification_column_privileges.sql
+          test -s supabase/migrations/20261113040000_security_definer_api_isolation.sql
+          test -s supabase/tests/20261113040000_security_definer_api_isolation.sql
+          test -s scripts/security-definer-audit.mjs
+          test -s supabase/migrations/20261113050000_trigger_definer_empty_search_path.sql
+          test -s supabase/migrations/20261114230000_user_safety_reports_and_blocks.sql
+          test -s supabase/tests/20261114230000_user_safety_reports_and_blocks.sql
+          test -s supabase/migrations/20261118180810_split_anon_public_content_policies.sql
+          test -s supabase/migrations/20261120010000_post_comment_counts_view.sql
+          test -s supabase/tests/20261120010000_post_comment_counts_view.sql
+          test -s supabase/migrations/20261120210000_marketplace_delivery_workflow.sql
+          test -s supabase/tests/20261120210000_marketplace_delivery_workflow.sql
+          test -s scripts/marketplace-delivery-audit.mjs
+
+          test -s supabase/tests/post-comment-counts-ci-bootstrap.sql
+
+          test -s supabase/tests/20261118180810_split_anon_public_content_policies.sql
+          test -s scripts/public-content-anon-policy-audit.mjs
+          test -s supabase/functions/user-safety/index.ts
+          test -s supabase/functions/profile-update/index.ts
+          test -s supabase/functions/support-tickets/index.ts
+          test -s supabase/migrations/20261117180000_support_tickets_private_intake.sql
+          test -s supabase/tests/20261117180000_support_tickets_private_intake.sql
+          test -s supabase/migrations/20261117190000_admin_action_logs_report_and_support_actions.sql
+          test -s supabase/tests/20261117190000_admin_action_logs_report_and_support_actions.sql
+          test -s scripts/support-tickets-audit.mjs
+          test -s supabase/functions/account-deletion/index.ts
+          test -s supabase/migrations/20261117010000_storage_upload_ownership.sql
+          test -s supabase/tests/20261117010000_storage_upload_ownership.sql
+          test -s supabase/migrations/20261117170000_child_safety_urgent_reports.sql
+          test -s supabase/tests/20261117170000_child_safety_urgent_reports.sql
+          test -s supabase/tests/storage-upload-ci-bootstrap.sql
+          test -s supabase/migrations/20261115200000_user_consent_policy_acceptance.sql
+          test -s supabase/tests/20261115200000_user_consent_policy_acceptance.sql
+          test -s supabase/migrations/20261115201000_content_reports_fk_indexes.sql
+          test -s supabase/tests/20261115201000_content_reports_fk_indexes.sql
+          test -s official-site/privacy.html
+          test -s official-site/terms.html
+          test -s official-site/delete-account.html
+          test -s official-site/alwaha-public-config.js
+          test -s assets/vendor/supabase/supabase.js
+          test -s scripts/account-deletion-audit.mjs
+          test -s supabase/tests/20261113050000_trigger_definer_empty_search_path.sql
+          test -s supabase/tests/20261102010000_legacy_client_privileges_hardening.sql
+          test -s supabase/tests/20261102100000_marketplace_retention_policy_and_cleanup.sql
+          test -s supabase/tests/20261102100000_marketplace_retention_behavior.sql
+          test -s supabase/tests/ci-bootstrap.sql
+          test -s scripts/ci-validate-supabase-sql.sh
+          test -s admin-app/supabase/migrations/20261102130000_admin_action_logs_source_recovery.sql
+          test -s supabase/tests/20261102130000_admin_action_logs_source_recovery.sql
+          test -s supabase/functions/admin-api/index.ts
+          test -s supabase/functions/username-auth/index.ts
+          test -s supabase/functions/call-config/index.ts
+          grep -Fq 'Alwaha-Pro 3.0.4' index.html
+          node <<'NODE'
+          const fs = require('node:fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const cap = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          if (pkg.version !== '3.0.4') throw new Error(`Unexpected package version: ${pkg.version}`);
+          if (manifest.version !== pkg.version) throw new Error(`Manifest version mismatch: ${manifest.version}`);
+          if (cap.appId !== 'pro.alwaha.app') throw new Error(`Unexpected appId: ${cap.appId}`);
+          if (cap.webDir !== 'dist') throw new Error(`Unexpected webDir: ${cap.webDir}`);
+          if (pkg.scripts?.build !== 'node scripts/build-web.mjs') throw new Error('Unexpected web build command.');
+          for (const p of ['@capacitor/core', '@capacitor/android']) {
+            if (!pkg.dependencies?.[p]) throw new Error(`Missing dependency: ${p}`);
+          }
+          if (!pkg.devDependencies?.['@capacitor/cli']) throw new Error('Missing @capacitor/cli.');
+          console.log('Project files and configuration validated.');
+          NODE
+
+      - name: Validate JSON, service worker and application JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check sw.js
+          node --check alwaha-first-run-onboarding.js
+          node --check scripts/first-run-onboarding-runtime-test.mjs
+          node --check scripts/auth-registration-runtime-test.mjs
+          node --check games.js
+          node --check production-polish.js
+          node --check alwaha-call-feedback.js
+          node --check scripts/call-feedback-runtime-test.mjs
+          node --check scripts/call-signaling-runtime-test.mjs
+          node --check scripts/adaptive-video-quality-runtime-test.mjs
+          node --check compatibility.js
+          node --check alwaha-local-vault.js
+          node --check alwaha-experience.js
+          node --check alwaha-modal-shell.js
+          node --check alwaha-runtime-guard.js
+          node --check alwaha-kids-room.js
+          node --check alwaha-profile-editor.js
+          find scripts -maxdepth 1 -type f -name '*.mjs' -print0 | xargs -0 -n1 node --check
+          test -s assets/chess.min.js
+          node <<'NODE'
+          const fs = require('node:fs');
+          for (const file of ['package.json','manifest.json','capacitor.config.json']) {
+            JSON.parse(fs.readFileSync(file,'utf8'));
+            console.log('Valid JSON:',file);
+          }
+          const html = fs.readFileSync('index.html','utf8');
+          const start = html.indexOf('<script>');
+          const end = start < 0 ? -1 : html.indexOf('</script>', start + '<script>'.length);
+          if (start < 0 || end <= start) throw new Error('Inline application script not found.');
+          fs.writeFileSync('/tmp/alwaha-pro-inline.js',html.slice(start + '<script>'.length,end),'utf8');
+          NODE
+          node --check /tmp/alwaha-pro-inline.js
+          echo 'JSON, service worker and inline JavaScript validated.'
+
+      - name: Run release preflight audit
+        shell: bash
+        run: npm run audit:release
+
+      - name: Audit anonymous public-content and authenticated block policies
+        run: npm run audit:public-content-rls
+
+      - name: Run mobile performance and storage audit
+        run: npm run audit:performance
+
+      - name: Run chat and feed regression audit
+        run: npm run audit:chat
+
+      - name: Run Android device compatibility audit
+        run: npm run audit:compatibility
+
+      - name: Run startup/runtime resilience audit
+        run: npm run audit:runtime
+
+
+      - name: Audit native Wi-Fi Direct and Bluetooth discovery foundation
+        run: npm run audit:local-network-native
+
+      - name: Audit dedicated free network manager controls and lifecycle
+        run: npm run audit:free-network-manager
+
+      - name: Audit friend presence, social counts and message delivery receipts
+        run: npm run audit:social-presence
+
+      - name: Run native call and field UI audit
+        run: npm run audit:native-call-ui
+
+      - name: Run native push notification architecture audit
+        run: npm run audit:push-notifications
+
+      - name: Exercise call-control button routing
+        run: node scripts/call-controls-runtime-test.mjs
+      - name: Exercise critical notification, friend, chat and home routes
+        run: node scripts/critical-action-route-runtime-test.mjs
+
+      - name: Run adaptive video quality runtime audit
+        run: npm run audit:adaptive-video-quality
+
+      - name: Run field repair regression audit
+        run: npm run audit:field-repair
+
+      - name: Run complete theme runtime audit
+        run: npm run audit:themes
+      - name: Run mobile navigation dock regression audit
+        run: npm run audit:navigation-dock
+      - name: Run sequential home section acceptance audit
+        run: npm run audit:home
+      - name: Run local contextual smart assistant audit
+        run: npm run audit:smart-assistant
+
+      - name: Run UI handler audit
+        run: npm run audit:ui
+      - name: Audit complete static button-to-handler routing
+        run: node scripts/button-route-inventory-audit.mjs
+
+      - name: Run profile registration, login, and privacy acceptance audit
+        run: npm run audit:profile
+
+      - name: Run login responsiveness and inline error regression
+        run: npm run audit:auth-login
+
+      - name: Run registration timeout and duplicate-account recovery regression
+        run: npm run audit:auth-registration
+
+      - name: Verify first-run registration, mesh test and marketplace onboarding
+        run: npm run audit:first-run-onboarding
+
+      - name: Validate in-app beta update checker
+        run: npm run audit:update
+
+      - name: Run full-screen page and modal isolation audit
+        run: npm run audit:fullscreen-ui
+
+      - name: Run marketplace column permission audit
+        run: npm run audit:marketplace-columns
+
+      - name: Run marketplace purchase and sell acceptance audit
+        run: npm run audit:marketplace-ui
+
+      - name: Run marketplace delivery request, privacy and transition audit
+        run: npm run audit:marketplace-delivery
+
+      - name: Run cross-release repair reconciliation audit
+        run: npm run audit:reconciliation
+
+      - name: Type-check authenticated user safety API
+        run: deno check --node-modules-dir=auto supabase/functions/user-safety/index.ts
+
+      - name: Type-check server-authoritative game Edge Function
+        run: deno check --node-modules-dir=auto supabase/functions/game-actions/index.ts
+      - name: Runtime-test server-authoritative game rules
+        run: deno test --node-modules-dir=auto supabase/functions/game-actions/game-rules.test.ts
+      - name: Run server-authoritative multiplayer game audit
+        run: npm run audit:games
+      - name: Run retention, kids-room, and backup audit
+        run: npm run audit:retention-kids-vault
+
+      - name: Run support-ticket intake and admin queue audit
+        run: npm run audit:support-tickets
+      - name: Run user reporting, blocking and moderation audit
+        run: npm run audit:user-safety
+
+      - name: Run account deletion, terms and privacy audit
+        run: npm run audit:account-deletion
+
+      - name: Type-check authenticated account deletion API
+        run: deno check --node-modules-dir=auto supabase/functions/account-deletion/index.ts
+
+      - name: Run standalone admin security audit
+        run: npm run audit:admin
+
+      - name: Build Admin web UI and compile every inline script
+        working-directory: admin-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Regenerate and audit the security-patched dependency lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=moderate
+
+      - name: Install npm dependencies from the refreshed lock
+        shell: bash
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate original notification chimes and run sound/reels audits
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run prebuild
+          npm run audit:notification-tones
+          npm run audit:reels
+
+      - name: Audit production dependency vulnerabilities
+        shell: bash
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Audit dependency vulnerabilities including build tooling
+        shell: bash
+        run: npm audit --audit-level=high
+
+      - name: Build web application
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ALWAHA_PUSH_BACKEND_READY: ${{ secrets.ALWAHA_PUSH_BACKEND_READY }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${GOOGLE_SERVICES_JSON:-}" && "${ALWAHA_PUSH_BACKEND_READY:-}" == "true" ]]; then
+            export ALWAHA_FCM_CONFIGURED=true
+          else
+            export ALWAHA_FCM_CONFIGURED=false
+          fi
+          npm run build
+          test -s dist/index.html
+          test -s dist/official/index.html
+          test -s dist/official/delete-account.html
+          test -s dist/assets/vendor/supabase/supabase.js
+          grep -Fq 'src="../assets/vendor/supabase/supabase.js"' dist/official/delete-account.html
+          test -s dist/manifest.json
+          test -s dist/sw.js
+          test -s dist/icon.png
+          test -s dist/production-polish.js
+          test -s dist/alwaha-call-feedback.js
+          test -s dist/alwaha-runtime-guard.js
+          test -s dist/compatibility.js
+          test -s dist/alwaha-native-back-handler.js
+          test -s dist/alwaha-push-notifications.js
+          test -s dist/alwaha-push-config.js
+          test -s dist/assets/sounds/saffron_tide.mp3
+          test -s dist/assets/sounds/marimba_bloom.mp3
+          test -s dist/assets/backgrounds/bg-nebula.webp
+          test -s dist/assets/backgrounds/bg-aurora.webp
+          test -s dist/assets/backgrounds/bg-underwater.webp
+          test -s dist/alwaha-theme-system.css
+          echo 'Web build validated.'
+
+      - name: Set up Chrome for mobile visual acceptance
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2
+        with:
+          install-dependencies: true
+
+      - name: Run mobile browser visual acceptance
+        shell: bash
+        env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          node --check scripts/browser-visual-acceptance.mjs
+          node --check scripts/virtual-device-matrix.mjs
+          npm run audit:virtual-devices
+
+      - name: Upload browser visual screenshots
+        if: always() && hashFiles('artifacts/browser-visual/**') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Alwaha-Pro-Browser-Visual-${{ github.run_number }}
+          path: artifacts/browser-visual/
+          if-no-files-found: warn
+
+      - name: Create or sync Android project
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ALWAHA_PUSH_BACKEND_READY: ${{ secrets.ALWAHA_PUSH_BACKEND_READY }}
+        run: |
+          set -euo pipefail
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          if [[ -n "${GOOGLE_SERVICES_JSON:-}" && "${ALWAHA_PUSH_BACKEND_READY:-}" == "true" ]]; then
+            GOOGLE_SERVICES_JSON="$GOOGLE_SERVICES_JSON" python3 <<'PY'
+          import json, os
+          from pathlib import Path
+          value = os.environ['GOOGLE_SERVICES_JSON']
+          config = json.loads(value)
+          apps = config.get('client', [])
+          package_names = {
+              row.get('client_info', {}).get('android_client_info', {}).get('package_name')
+              for row in apps
+          }
+          if 'pro.alwaha.app' not in package_names:
+              raise SystemExit('GOOGLE_SERVICES_JSON does not contain the production Android appId pro.alwaha.app.')
+          path = Path('android/app/google-services.json')
+          path.write_text(json.dumps(config, separators=(',', ':')), encoding='utf-8')
+          path.chmod(0o600)
+          print('Firebase Android config validated and installed without printing its contents.')
+          PY
+          else
+            rm -f android/app/google-services.json
+            echo 'Push remains disabled in this build: Firebase/backend readiness secrets are not both configured.'
+          fi
+          test -s assets/sounds/message_chime.wav
+          test -s assets/sounds/notification_chime.wav
+          mkdir -p android/app/src/main/res/raw
+          cp assets/sounds/message_chime.wav android/app/src/main/res/raw/alwaha_message_chime.wav
+          cp assets/sounds/notification_chime.wav android/app/src/main/res/raw/alwaha_notification_chime.wav
+          test -s android/app/src/main/res/raw/alwaha_message_chime.wav
+          test -s android/app/src/main/res/raw/alwaha_notification_chime.wav
+          test -s android/gradlew
+          test -s android/app/build.gradle
+          test -s android/app/src/main/AndroidManifest.xml
+          test -s android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Register Alwaha native call audio routing plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+          activities = list(Path('android/app/src/main/java').rglob('MainActivity.java'))
+          if len(activities) != 1:
+              raise SystemExit(f'Expected exactly one MainActivity.java, found {len(activities)}.')
+          activity = activities[0]
+          source = activity.read_text(encoding='utf-8')
+          package_match = re.search(r'^package\s+([A-Za-z0-9_.]+);', source, re.M)
+          if not package_match:
+              raise SystemExit('Could not determine MainActivity package.')
+          for plugin_name in ('AlwahaAudioRoutePlugin', 'AlwahaLocalNetworkPlugin', 'AlwahaMeshBridgeService'):
+              template_path = Path('scripts/android') / f'{plugin_name}.java'
+              if not template_path.is_file():
+                  raise SystemExit(f'Missing native plugin template: {template_path}')
+              template = template_path.read_text(encoding='utf-8')
+              (activity.parent / f'{plugin_name}.java').write_text(template.replace('__ALWAHA_PACKAGE__', package_match.group(1)), encoding='utf-8')
+          if 'registerPlugin(AlwahaAudioRoutePlugin.class)' not in source:
+              if 'import android.os.Bundle;' not in source:
+                  source = source.replace(package_match.group(0), package_match.group(0) + '\n\nimport android.os.Bundle;', 1)
+              cls = re.search(r'public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{', source)
+              if not cls:
+                  raise SystemExit('Unexpected MainActivity structure; refusing plugin registration.')
+              body = cls.end()
+              on_create = re.search(r'@Override\s+public\s+void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{', source[body:])
+              if on_create:
+                  pos = body + on_create.end()
+                  if not re.search(r'\bsuper\.onCreate\s*\(\s*savedInstanceState\s*\)\s*;', source[pos:]):
+                      raise SystemExit('MainActivity onCreate lacks super.onCreate.')
+                  source = source[:pos] + '\n        registerPlugin(AlwahaAudioRoutePlugin.class);' + source[pos:]
+              else:
+                  method = '\n        @Override\n        public void onCreate(Bundle savedInstanceState) {\n            registerPlugin(AlwahaAudioRoutePlugin.class);\n            super.onCreate(savedInstanceState);\n        }\n'
+                  source = source[:body] + method + source[body:]
+              activity.write_text(source, encoding='utf-8')
+          if 'registerPlugin(AlwahaLocalNetworkPlugin.class)' not in source:
+              if 'registerPlugin(AlwahaAudioRoutePlugin.class)' not in source:
+                  raise SystemExit('Audio route plugin registration marker is missing; refusing local network registration.')
+              source = source.replace(
+                  'registerPlugin(AlwahaAudioRoutePlugin.class);',
+                  'registerPlugin(AlwahaAudioRoutePlugin.class);\n        registerPlugin(AlwahaLocalNetworkPlugin.class);',
+                  1
+              )
+              activity.write_text(source, encoding='utf-8')
+          manifest_path = Path('android/app/src/main/AndroidManifest.xml')
+          manifest = manifest_path.read_text(encoding='utf-8')
+          service_marker = 'android:name=".AlwahaMeshBridgeService"'
+          if service_marker not in manifest:
+              service = """
+                  <service
+                      android:name=".AlwahaMeshBridgeService"
+                      android:exported="false"
+                      android:foregroundServiceType="connectedDevice" />
+              """
+              manifest, count = re.subn(r'</application>', service + '\n    </application>', manifest, count=1)
+              if count != 1:
+                  raise SystemExit('Could not register the non-exported bridge foreground service.')
+              manifest_path.write_text(manifest, encoding='utf-8')
+          print('Registered audio, local network plugins and private bridge foreground service:', activity)
+          PY
+
+
+      - name: Apply required Android permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          source = path.read_text(encoding='utf-8')
+          permissions = (
+              ('android.permission.FOREGROUND_SERVICE', ''),
+              ('android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', ''),
+              ('android.permission.POST_NOTIFICATIONS', ''),
+              ('android.permission.CAMERA', ''),
+              ('android.permission.RECORD_AUDIO', ''),
+              ('android.permission.MODIFY_AUDIO_SETTINGS', ''),
+              ('android.permission.ACCESS_COARSE_LOCATION', ''),
+              ('android.permission.ACCESS_FINE_LOCATION', ''),
+              ('android.permission.ACCESS_WIFI_STATE', ''),
+              ('android.permission.CHANGE_WIFI_STATE', ''),
+              ('android.permission.CHANGE_NETWORK_STATE', ''),
+              ('android.permission.ACCESS_NETWORK_STATE', ''),
+              ('android.permission.NEARBY_WIFI_DEVICES', 'android:usesPermissionFlags="neverForLocation"'),
+              ('android.permission.BLUETOOTH_SCAN', 'android:usesPermissionFlags="neverForLocation"'),
+              ('android.permission.BLUETOOTH_CONNECT', ''),
+              ('android.permission.BLUETOOTH_ADVERTISE', ''),
+              ('android.permission.BLUETOOTH', 'android:maxSdkVersion="30"'),
+              ('android.permission.BLUETOOTH_ADMIN', 'android:maxSdkVersion="30"'),
+          )
+          app_pos = source.find('<application')
+          if app_pos < 0:
+              raise SystemExit('Could not find <application> in AndroidManifest.xml.')
+          additions = [
+              f'    <uses-permission android:name="{permission}" {attributes}/>'.replace(' />', '/>')
+              for permission, attributes in permissions
+              if f'android:name="{permission}"' not in source
+          ]
+          if additions:
+              source = source[:app_pos] + '\n'.join(additions) + '\n    ' + source[app_pos:]
+              path.write_text(source, encoding='utf-8')
+          print('Android permissions validated.')
+          PY
+
+      - name: Harden public Android release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/harden-android-manifest.py --self-test
+          python3 scripts/harden-android-manifest.py android/app/src/main/AndroidManifest.xml
+
+      - name: Keep the supplied app icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          import shutil
+
+          icon = Path('icon.png')
+          res = Path('android/app/src/main/res')
+          if not icon.is_file() or icon.stat().st_size == 0:
+              raise SystemExit('Repository icon.png is missing or empty.')
+          if not res.is_dir():
+              raise SystemExit('Android resources directory is missing.')
+
+          (res / 'drawable-nodpi').mkdir(parents=True, exist_ok=True)
+          (res / 'mipmap-anydpi-v26').mkdir(parents=True, exist_ok=True)
+          shutil.copy2(icon, res / 'drawable-nodpi' / 'ic_launcher_foreground.png')
+
+          for directory in res.glob('mipmap-*'):
+              if not directory.is_dir() or directory.name == 'mipmap-anydpi-v26':
+                  continue
+              # Remove only competing generated files for these two resource names.
+              for name in ('ic_launcher', 'ic_launcher_round'):
+                  for old in directory.glob(name + '.*'):
+                      if old.suffix.lower() != '.png':
+                          old.unlink()
+                  shutil.copy2(icon, directory / f'{name}.png')
+
+          adaptive = res / 'mipmap-anydpi-v26'
+          (adaptive / 'ic_launcher.xml').write_text('''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/white" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          ''', encoding='utf-8')
+          (adaptive / 'ic_launcher_round.xml').write_text('''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/white" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          ''', encoding='utf-8')
+          print('Launcher resources copied from repository icon.png; source icon was not modified.')
+          PY
+
+      - name: Configure Android ID, version and release signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ 2000 + github.run_number }}
+          VERSION_NAME: '3.0.4'
+          APP_ID: 'pro.alwaha.app'
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing GitHub Secret KEYSTORE_BASE64}"
+          : "${KEYSTORE_PASSWORD:?Missing GitHub Secret KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Missing GitHub Secret KEY_ALIAS}"
+          : "${KEY_PASSWORD:?Missing GitHub Secret KEY_PASSWORD}"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/release-key.jks
+          test -s android/release-key.jks
+          chmod 600 android/release-key.jks
+          {
+            printf '%s\n' 'storeFile=../release-key.jks'
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > android/keystore.properties
+          chmod 600 android/keystore.properties
+          python3 <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path('android/app/build.gradle')
+          if not path.is_file():
+              raise SystemExit('Expected android/app/build.gradle; refusing to guess another Gradle file.')
+          source = path.read_text(encoding='utf-8')
+
+          def matching_brace(text, open_pos):
+              depth = 0
+              quote = None
+              escaped = False
+              line_comment = False
+              block_comment = False
+              i = open_pos
+              while i < len(text):
+                  ch = text[i]
+                  nxt = text[i + 1] if i + 1 < len(text) else ''
+                  if line_comment:
+                      if ch == '\n':
+                          line_comment = False
+                  elif block_comment:
+                      if ch == '*' and nxt == '/':
+                          block_comment = False
+                          i += 1
+                  elif quote:
+                      if escaped:
+                          escaped = False
+                      elif ch == '\\':
+                          escaped = True
+                      elif ch == quote:
+                          quote = None
+                  elif ch == '/' and nxt == '/':
+                      line_comment = True
+                      i += 1
+                  elif ch == '/' and nxt == '*':
+                      block_comment = True
+                      i += 1
+                  elif ch in ('"', "'"):
+                      quote = ch
+                  elif ch == '{':
+                      depth += 1
+                  elif ch == '}':
+                      depth -= 1
+                      if depth == 0:
+                          return i
+                  i += 1
+              raise SystemExit('Unclosed Gradle block; refusing to rewrite build.gradle.')
+
+          def find_block(text, name, scope_start=0, scope_end=None):
+              if scope_end is None:
+                  scope_end = len(text)
+              snippet = text[scope_start:scope_end]
+              match = re.search(r'(?m)^([ \t]*)' + re.escape(name) + r'\s*\{', snippet)
+              if not match:
+                  return None
+              start = scope_start + match.start()
+              opening = scope_start + match.end() - 1
+              closing = matching_brace(text, opening)
+              if closing > scope_end:
+                  raise SystemExit(f'{name} block extends beyond its parent block.')
+              return start, opening, closing, match.group(1)
+
+          def require_block(text, name, parent=None):
+              if parent is None:
+                  result = find_block(text, name)
+              else:
+                  result = find_block(text, name, parent[1] + 1, parent[2])
+              if result is None:
+                  raise SystemExit(f'Could not find required Gradle block: {name}.')
+              return result
+
+          def set_property(text, block_name, prop, value, parent_name='android'):
+              parent = require_block(text, parent_name) if parent_name else None
+              target = require_block(text, block_name, parent)
+              body_start = target[1] + 1
+              body_end = target[2]
+              body = text[body_start:body_end]
+              match = re.search(r'(?m)^([ \t]*)' + re.escape(prop) + r'\b[^\n]*', body)
+              if match:
+                  replacement = f'{match.group(1)}{prop} = {value}'
+                  return text[:body_start + match.start()] + replacement + text[body_start + match.end():]
+              insertion = f'\n{target[3]}    {prop} = {value}'
+              return text[:target[1] + 1] + insertion + text[target[1] + 1:]
+
+          # Load signing properties after the Android plugin and before the android block.
+          loader = '''def keystorePropertiesFile = rootProject.file("keystore.properties")
+          def keystoreProperties = new Properties()
+          if (!keystorePropertiesFile.exists()) {
+              throw new GradleException("Release keystore properties file is missing.")
+          }
+          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          '''
+          if 'def keystorePropertiesFile' not in source:
+              android_match = re.search(r'(?m)^[ \t]*android\s*\{', source)
+              if not android_match:
+                  raise SystemExit('Could not find android block; refusing to rewrite build.gradle.')
+              source = source[:android_match.start()] + loader + '\n' + source[android_match.start():]
+
+          app_id = '"' + os.environ['APP_ID'] + '"'
+          version_name = '"' + os.environ['VERSION_NAME'] + '"'
+          if not os.environ['VERSION_CODE'].isdigit() or int(os.environ['VERSION_CODE']) < 1:
+              raise SystemExit('VERSION_CODE must be a positive integer.')
+          source = set_property(source, 'android', 'namespace', app_id, parent_name=None)
+          source = set_property(source, 'defaultConfig', 'applicationId', app_id)
+          source = set_property(source, 'defaultConfig', 'versionCode', os.environ['VERSION_CODE'])
+          source = set_property(source, 'defaultConfig', 'versionName', version_name)
+          source = set_property(source, 'defaultConfig', 'targetSdkVersion', '36')
+
+          android_block = require_block(source, 'android')
+          signing = find_block(source, 'signingConfigs', android_block[1] + 1, android_block[2])
+          if signing is None:
+              signing_text = '''
+              signingConfigs {
+                  release {
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                  }
+              }
+          '''
+              source = source[:android_block[1] + 1] + signing_text + source[android_block[1] + 1:]
+          else:
+              release_signing = find_block(source, 'release', signing[1] + 1, signing[2])
+              if release_signing is None:
+                  signing_text = '''
+                  release {
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                  }
+              '''
+                  source = source[:signing[1] + 1] + signing_text + source[signing[1] + 1:]
+              else:
+                  raise SystemExit('Unexpected existing release signing config; refusing to overwrite it automatically.')
+
+          android_block = require_block(source, 'android')
+          build_types = require_block(source, 'buildTypes', android_block)
+          release_type = find_block(source, 'release', build_types[1] + 1, build_types[2])
+          if release_type is None:
+              raise SystemExit('Could not find release build type.')
+          release_body = source[release_type[1] + 1:release_type[2]]
+          if not re.search(r'(?m)^\s*signingConfig\s+signingConfigs\.release\b', release_body):
+              source = source[:release_type[1] + 1] + '\n                signingConfig signingConfigs.release' + source[release_type[1] + 1:]
+
+          path.write_text(source, encoding='utf-8')
+          print('Android ID, version and release signing configured.')
+          PY
+
+      - name: Verify Google Play target API 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android/app/build.gradle
+          grep -Eq '^[[:space:]]*targetSdkVersion[[:space:]]*=?[[:space:]]*36([[:space:]]|$)' android/app/build.gradle
+          echo 'Verified targetSdkVersion 36 for Google Play.'
+
+      - name: Add Google Nearby Connections SDK for automatic local mesh
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path('android/app/build.gradle')
+          if not path.is_file():
+              raise SystemExit('Expected generated Android app/build.gradle.')
+          source = path.read_text(encoding='utf-8')
+          dependency = "implementation 'com.google.android.gms:play-services-nearby:19.5.1'"
+          if dependency not in source:
+              match = re.search(r'(?m)^dependencies\s*\{', source)
+              if not match:
+                  raise SystemExit('Could not find dependencies block; refusing to modify Gradle.')
+              source = source[:match.end()] + '\n    ' + dependency + source[match.end():]
+              path.write_text(source, encoding='utf-8')
+          print('Nearby Connections SDK dependency is present.')
+          PY
+
+      - name: Build signed APK and AAB
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew clean bundleRelease assembleRelease --no-daemon --stacktrace
+
+      - name: Audit final APK for high-risk Play Protect permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK='android/app/build/outputs/apk/release/app-release.apk'
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/alwaha-apk-manifest.txt"
+          FORBIDDEN=(
+            android.permission.READ_SMS
+            android.permission.RECEIVE_SMS
+            android.permission.BIND_NOTIFICATION_LISTENER_SERVICE
+            android.permission.BIND_ACCESSIBILITY_SERVICE
+          )
+          for permission in "${FORBIDDEN[@]}"; do
+            if grep -Fq "$permission" "$RUNNER_TEMP/alwaha-apk-manifest.txt"; then
+              echo "High-risk Play Protect permission found in final APK manifest: $permission"
+              exit 1
+            fi
+          done
+          echo "Final APK manifest does not declare SMS, notification-listener or accessibility-service permissions."
+          echo "Camera, microphone, location and local-network permissions remain limited to the app's disclosed features."
+          
+      - name: Verify signatures and prepare artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB='android/app/build/outputs/bundle/release/app-release.aab'
+          APK='android/app/build/outputs/apk/release/app-release.apk'
+          test -s "$AAB"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          SIGNATURE_REPORT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          CERT_SHA256_ROW="$(printf '%s\n' "$SIGNATURE_REPORT" | grep -i -m1 'certificate SHA-256 digest:' || true)"
+          CERT_SHA256_RAW="$(printf '%s\n' "$CERT_SHA256_ROW" | sed -E 's/.*[cC]ertificate SHA-256 digest:[[:space:]]*//; s/^0[xX]//')"
+          CERT_SHA256="$(printf '%s' "$CERT_SHA256_RAW" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          if ! [[ "$CERT_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo 'Could not extract a valid 64-character APK signing certificate SHA-256 fingerprint.'
+            exit 1
+          fi
+          CERT_SHA256_COLON="$(printf '%s' "$CERT_SHA256" | sed 's/../&:/g; s/:$//')"
+          echo "APK signing certificate SHA-256: $CERT_SHA256"
+          echo "APK signing certificate SHA-256 (colon-separated): $CERT_SHA256_COLON"
+          jarsigner -verify -verbose -certs "$AAB" > "$RUNNER_TEMP/aab-signature-check.txt" 2>&1
+          grep -Eiq 'jar verified' "$RUNNER_TEMP/aab-signature-check.txt"
+          mkdir -p release
+          cp "$APK" release/Alwaha-Pro-3.0.4.apk
+          cp "$AAB" release/Alwaha-Pro-3.0.4.aab
+          BUILD_NUMBER=$((2000 + GITHUB_RUN_NUMBER))
+          SOURCE_COMMIT="$(git rev-parse HEAD)"
+          {
+            printf 'application_id=pro.alwaha.app\n'
+            printf 'version_name=3.0.4\n'
+            printf 'version_code=%s\n' "$BUILD_NUMBER"
+            printf 'target_sdk=36\n'
+            printf 'certificate_sha256=%s\n' "$CERT_SHA256"
+            printf 'certificate_sha256_colon=%s\n' "$CERT_SHA256_COLON"
+            printf 'signature_verified=true\n'
+          } > release/APK-SIGNING-CERTIFICATE.txt
+          printf 'version=3.0.4\nversion_code=%s\napplication_id=pro.alwaha.app\ntarget_sdk=36\nbranch=%s\ncommit=%s\nworkflow_run=%s\ncertificate_sha256=%s\ncertificate_sha256_colon=%s\n' "$BUILD_NUMBER" "$GITHUB_REF_NAME" "$SOURCE_COMMIT" "$GITHUB_RUN_ID" "$CERT_SHA256" "$CERT_SHA256_COLON" > release/BUILD-INFO.txt
+          (
+            cd release
+            sha256sum Alwaha-Pro-3.0.4.apk Alwaha-Pro-3.0.4.aab BUILD-INFO.txt APK-SIGNING-CERTIFICATE.txt > SHA256SUMS.txt
+            sha256sum --check SHA256SUMS.txt
+          )
+          test -s release/Alwaha-Pro-3.0.4.apk
+          test -s release/Alwaha-Pro-3.0.4.aab
+          if find release -maxdepth 1 -type f -iname '*source*.zip' | grep -q .; then
+            echo 'Source archives must never be uploaded as build artifacts.'
+            exit 1
+          fi
+          echo 'Signed APK, AAB and release verification files checked; no source archive is included.'
+
+      - name: Upload verified Android artifacts (no source archive)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work' || github.ref == 'refs/heads/release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Alwaha-Pro-3.0.4-build-${{ github.run_number }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Persist the verified npm lockfile on the work branch
+        if: github.ref == 'refs/heads/work'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+nasreldinkbk09260-art@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet -- package-lock.json; then
+            git commit -m "fix(deps): persist security-patched npm lockfile"
+            # Android build and signing outputs are ephemeral; remove them only after the verified artifact upload.
+            git reset --hard HEAD
+            git clean -fd
+            pushed=false
+            for attempt in 1 2 3 4; do
+              git fetch origin "${GITHUB_REF_NAME}"
+              git rebase "origin/${GITHUB_REF_NAME}"
+              if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+                pushed=true
+                break
+              fi
+              echo "Branch advanced during push; refreshing and retrying ($attempt/4)."
+            done
+            if [[ "$pushed" != true ]]; then
+              echo "Could not persist npm lockfile after safe retries." >&2
+              exit 1
+            fi
+          else
+            echo "package-lock.json already matches the reviewed dependency manifest."
+          fi
+
+
+  security-history-scan:
+    name: Scan complete Git history for exposed secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout full repository history and refs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nasreldinkbk09260-art/Alwaha-Pro
+          ref: main
+          token: ${{ secrets.SOURCE_REPO_READ_TOKEN || secrets.ALWAHA_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ_TOKEN || secrets.DISTRIBUTION_SOURCE_READ_TOKEN }}
+          fetch-depth: 0
+
+      - name: Scan all fetched Git refs with redacted output
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/gitleaks-redacted-report.json"
+          ALLOWLIST="$GITHUB_WORKSPACE/.gitleaksignore"
+          test -s "$ALLOWLIST"
+          grep -Fxq '83abe3916fb204cfd763a84ca191c8eadff459b6:official-site/alwaha-public-config.js:jwt:1' "$ALLOWLIST"
+          grep -Fxq '432671c6ce7e13abe15b563ff0164f7e7ed77f8a:official-site/alwaha-public-config.js:jwt:1' "$ALLOWLIST"
+          grep -Fxq 'c8b4fc88f2c407c10cdf96b1fb4380d0fb0a3fa3:admin-app/index.html:jwt:53' "$ALLOWLIST"
+          grep -Fxq '3e7065f94555a1be654fac3896dd24adc6312aa6:index.html:jwt:1421' "$ALLOWLIST"
+          grep -Fxq 'ce053c6f82eeb248f5ee3f3706a7b1f3fe781ca0:official-site/alwaha-public-config.js:generic-api-key:1' "$ALLOWLIST"
+          grep -Fxq '1f42007683c460212d19bc00440b429957c82507:admin-app/index.html:jwt:53' "$ALLOWLIST"
+          grep -Fxq '1f42007683c460212d19bc00440b429957c82507:index.html:jwt:1421' "$ALLOWLIST"
+          grep -Fxq '1f42007683c460212d19bc00440b429957c82507:official-site/alwaha-public-config.js:jwt:1' "$ALLOWLIST"
+          set +e
+          docker run --rm -w /repo \
+            -v "${GITHUB_WORKSPACE}:/repo" \
+            -v "${RUNNER_TEMP}:/scan" \
+            ghcr.io/gitleaks/gitleaks:v8.24.2 git --redact=100 --no-banner \
+            --report-format json --report-path /scan/gitleaks-redacted-report.json \
+            --log-opts="--all" .
+          SCAN_STATUS=$?
+          set -e
+
+          FILTER_STATUS=2
+          if [[ -s "$REPORT" ]]; then
+            set +e
+            python3 - "$REPORT" "$ALLOWLIST" <<'PY'
+          import json, pathlib, sys
+          findings = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          allowed = {
+              line.strip()
+              for line in pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").splitlines()
+              if line.strip()
+          }
+          print(f"GITLEAKS_FINDINGS={len(findings)}")
+          unexpected = []
+          for item in findings:
+              fingerprint = item.get("Fingerprint", "")
+              label = (
+                  f"file={item.get('File', 'unknown')} "
+                  f"line={item.get('StartLine', '?')} "
+                  f"rule={item.get('RuleID', 'unknown')} "
+                  f"commit={str(item.get('Commit', ''))[:12]} "
+                  f"fingerprint={fingerprint}"
+              )
+              if fingerprint in allowed:
+                  print("ALLOWLISTED_REDACTED_FINDING " + label)
+              else:
+                  print("UNAPPROVED_REDACTED_FINDING " + label)
+                  unexpected.append(fingerprint)
+          if unexpected:
+              sys.exit(1)
+          if not findings:
+              sys.exit(2)
+          PY
+            FILTER_STATUS=$?
+            set -e
+          fi
+
+          if [[ "$SCAN_STATUS" -eq 0 && "$FILTER_STATUS" -ne 1 ]]; then
+            echo "No unapproved secret findings in the fetched Git refs."
+          elif [[ "$SCAN_STATUS" -eq 1 && "$FILTER_STATUS" -eq 0 ]]; then
+            echo "Only exact, reviewed fingerprints from .gitleaksignore were detected; all other historical findings remain blocking."
+          else
+            echo "Unapproved secret finding or Gitleaks scanner error; release blocked."
+            exit 1
+          fi
+
+
+  publish-release:
+    name: Publish verified public Android beta APK release
+    if: github.ref == 'refs/heads/main' && needs.detect-release-changes.outputs.publish == 'true'
+    needs:
+      - detect-release-changes
+      - sql-regression
+      - build-android
+      - security-history-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download this run's verified Android artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Alwaha-Pro-3.0.4-build-${{ github.run_number }}
+          path: release-artifact
+      - name: Verify downloaded release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-artifact/Alwaha-Pro-3.0.4.apk
+          test -s release-artifact/SHA256SUMS.txt
+          (cd release-artifact && sha256sum --check SHA256SUMS.txt)
+          cp release-artifact/Alwaha-Pro-3.0.4.apk release-artifact/Alwaha-Pro-Android.apk
+          (cd release-artifact && sha256sum Alwaha-Pro-Android.apk > Alwaha-Pro-Android.apk.sha256)
+      - name: Create the public latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISTRIBUTION_REPOSITORY: ${{ github.repository }}
+          APP_VERSION: ${{ env.APP_VERSION }}
+          SOURCE_COMMIT: ${{ needs.build-android.outputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "Missing GitHub workflow token; refusing to publish." >&2
+            exit 1
+          fi
+          BUILD_NUMBER=$((2000 + GITHUB_RUN_NUMBER))
+          TAG="v$APP_VERSION-beta.$BUILD_NUMBER"
+          APK="release-artifact/Alwaha-Pro-Android.apk"
+          CHECKSUM="release-artifact/Alwaha-Pro-Android.apk.sha256"
+          CERTIFICATE="release-artifact/APK-SIGNING-CERTIFICATE.txt"
+          test -s "$CERTIFICATE"
+          NOTES="Alwaha-Pro $APP_VERSION Android PUBLIC BETA (Build #$BUILD_NUMBER).
+
+          Source commit: $SOURCE_COMMIT
+          Workflow run: $GITHUB_RUN_ID
+
+          This is a public beta APK built from main after all configured SQL, security, compatibility, performance and release checks passed. CI verified the Android APK signature and artifact SHA-256 checksums. The public certificate fingerprint is attached for Android developer/package verification.
+
+          The AAB is reserved for store distribution and is not attached as a direct-install APK."
+          if gh release view "$TAG" --repo "$DISTRIBUTION_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$CHECKSUM" "$CERTIFICATE" --repo "$DISTRIBUTION_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$DISTRIBUTION_REPOSITORY" --title "Alwaha-Pro $APP_VERSION Beta $BUILD_NUMBER" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" "$APK" "$CHECKSUM" "$CERTIFICATE" --repo "$DISTRIBUTION_REPOSITORY" --title "Alwaha-Pro $APP_VERSION Beta $BUILD_NUMBER" --notes "$NOTES" --prerelease
+          fi
+          gh release view "$TAG" --repo "$DISTRIBUTION_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'Alwaha-Pro-Android.apk'
+          gh release view "$TAG" --repo "$DISTRIBUTION_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'Alwaha-Pro-Android.apk.sha256'
+          gh release view "$TAG" --repo "$DISTRIBUTION_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'APK-SIGNING-CERTIFICATE.txt'
+          for ASSET in Alwaha-Pro-Android.apk Alwaha-Pro-Android.apk.sha256 APK-SIGNING-CERTIFICATE.txt; do
+            URL="https://github.com/${DISTRIBUTION_REPOSITORY}/releases/download/${TAG}/${ASSET}"
+            echo "Verifying public unauthenticated access after publish: ${ASSET}"
+            curl --fail --location --silent --show-error --retry 2 --output /dev/null "${URL}"
+          done
+          echo "Public distribution APK, checksum and signing certificate are anonymously accessible."
+
+  verify-web-build:
+    name: Verify public web build for Cloudflare Pages
+    needs:
+      - detect-release-changes
+      - sql-regression
+      - build-android
+      - security-history-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout verified release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nasreldinkbk09260-art/Alwaha-Pro
+          ref: main
+          token: ${{ secrets.SOURCE_REPO_READ_TOKEN || secrets.ALWAHA_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ_TOKEN || secrets.DISTRIBUTION_SOURCE_READ_TOKEN }}
+          fetch-depth: 0
+
+      - name: Verify public website links to the distribution release list
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          content = Path("official-site/index.html").read_text(encoding="utf-8")
+          releases = "https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases"
+          if releases not in content:
+              raise SystemExit("Official website must link to the public distribution release list")
+          if "releases/latest/download/" in content or "releases/download/" in content:
+              raise SystemExit("Official website must not use stable-only or stale direct-download URLs")
+          for asset in ("Alwaha-Pro-Android.apk", "Alwaha-Pro-Android.apk.sha256", "APK-SIGNING-CERTIFICATE.txt"):
+              if asset not in content:
+                  raise SystemExit("Official website does not document release asset: " + asset)
+          print("Official website release-list links verified; all public assets are documented.")
+          PY
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Validate committed security-patched dependency lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const root = lock.packages?.[''];
+          const packages = lock.packages || {};
+          if (pkg.license !== 'UNLICENSED' || root?.license !== 'UNLICENSED') throw new Error('Proprietary package and lockfile metadata must match.');
+          if (pkg.devDependencies?.['@capacitor/cli'] !== '8.7.1' || root?.devDependencies?.['@capacitor/cli'] !== '8.7.1') throw new Error('Capacitor CLI lock entry is stale.');
+          const expected = {
+            'cross-spawn': '7.1.2',
+            'glob': '14.0.7',
+            'minimatch': '11.0.10',
+            'tar': '8.0.5',
+            'semver': '7.8.6',
+            '@isaacs/nonrecursive-glob-match': '1.1.0'
+          };
+          for (const [name, version] of Object.entries(expected)) {
+            const actual = packages['node_modules/' + name]?.version;
+            if (actual !== version) throw new Error('Missing or unexpected patched dependency ' + name + ': ' + actual);
+          }
+          console.log('Committed dependency lock, proprietary metadata and security overrides are current.');
+          NODE
+
+      - name: Install and audit locked web dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm audit --audit-level=moderate
+
+      - name: Re-run web release preflight
+        run: npm run audit:release
+
+      - name: Build final web application
+        run: npm run build
+
+      - name: Verify exact 3.0.4 website output and exclude private build material
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/index.html
+          test -s dist/googlea030f7063a8ee9f9.html
+          grep -Fxq 'google-site-verification: googlea030f7063a8ee9f9.html' dist/googlea030f7063a8ee9f9.html
+          test -s dist/manifest.json
+          test -s dist/sw.js
+          test -s dist/icon.png
+          test -s dist/alwaha-theme-system.css
+          test ! -e dist/supabase
+          test ! -e dist/admin-app
+          test ! -e dist/.git
+          grep -Fq '<title>Alwaha-Pro 3.0.4</title>' dist/index.html
+          grep -Fq '<title>Alwaha-Pro | الموقع الرسمي</title>' dist/official/index.html
+          RELEASES_URL="https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases"
+          grep -Fq "$RELEASES_URL" dist/official/index.html
+          for ASSET in Alwaha-Pro-Android.apk Alwaha-Pro-Android.apk.sha256 APK-SIGNING-CERTIFICATE.txt; do
+            grep -Fq "$ASSET" dist/official/index.html
+          done
+          if grep -Fq 'releases/latest/download/' dist/official/index.html || grep -Fq 'releases/download/' dist/official/index.html; then
+            echo 'Unstable or stale direct-download URL remains in the public website.' >&2
+            exit 1
+          fi
+          python3 <<'PY'
+          from pathlib import Path
+          forbidden = {'.jks', '.pem', '.key', '.map'}
+          bad = []
+          for path in Path('dist').rglob('*'):
+              if not path.is_file():
+                  continue
+              if path.name == 'keystore.properties' or path.name == '.env' or path.name.startswith('.env.') or path.suffix.lower() in forbidden:
+                  bad.append(str(path))
+          if bad:
+              raise SystemExit('Private config, keystore or source map found in public web output: ' + ', '.join(bad[:10]))
+          PY
+          node -e "const m=require('./dist/manifest.json'); if(m.version!=='3.0.4') process.exit(1)"
+          echo 'Alwaha-Pro 3.0.4 web output verified; private build material excluded.'
+
