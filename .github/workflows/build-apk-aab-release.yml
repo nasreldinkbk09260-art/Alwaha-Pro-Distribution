@@ -1321,7 +1321,6 @@ jobs:
     needs:
       - detect-release-changes
       - sql-regression
-      - build-android
       - security-history-scan
     runs-on: ubuntu-latest
     timeout-minutes: 30
