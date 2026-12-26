@@ -145,7 +145,7 @@ patch(
 patch(
     "scripts/critical-action-route-runtime-test.mjs",
     "  install('markSingleNotificationRead',c);",
-    "  install('updateNotificationCardReadState',c);\\n  install('markSingleNotificationRead',c);",
+    "  install('updateNotificationCardReadState',c);\n  install('markSingleNotificationRead',c);",
     "notification test installs its real card-state dependency",
 )
 
