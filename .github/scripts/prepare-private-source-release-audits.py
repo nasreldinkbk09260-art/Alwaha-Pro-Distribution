@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Prepare private-source release audits for the public distribution workflow.
 
+The private source now implements its one-time, key-scoped home-post cache reset;
+keep that acceptance check intact rather than adapting or suppressing it here.
+
 This script runs only inside the ephemeral GitHub Actions runner. It changes
 checked-out source files in that runner workspace and never commits them.
 """
