@@ -170,9 +170,9 @@ patch(
     r"""else if(b.id==='alwaha-free-network-consent')need(html.includes("byId('alwaha-free-network-consent').addEventListener('click',async()=>")&&html.includes('await openAlwahaMeshBridgeConsentSettings()'),'Free network manager consent action must route through the existing consent flow.');
     else need(false,'Unclassified button without inline handler: #'+b.index+' at line '+b.line+' id='+b.id+'.');""",
     r"""else if(b.id==='alwaha-free-network-consent')need(html.includes("byId('alwaha-free-network-consent').addEventListener('click',async()=>")&&html.includes('await openAlwahaMeshBridgeConsentSettings()'),'Free network manager consent action must route through the existing consent flow.');
-    else if(text.includes('data-voice-action="send"'))need(html.includes("panel.querySelector('[data-voice-action=\\\"send\\\"]').addEventListener('click'"),'Chat voice preview send button has its explicit click handler.');
-    else if(text.includes('data-voice-action="redo"'))need(html.includes("panel.querySelector('[data-voice-action=\\\"redo\\\"]').addEventListener('click'"),'Chat voice preview redo button has its explicit click handler.');
-    else if(text.includes('data-voice-action="cancel"'))need(html.includes("panel.querySelector('[data-voice-action=\\\"cancel\\\"]').addEventListener('click'"),'Chat voice preview cancel button has its explicit click handler.');
+    else if(text.includes('data-voice-action="send"'))need(html.includes("panel.querySelector('[data-voice-action=\"send\"]').addEventListener('click'"),'Chat voice preview send button has its explicit click handler.');
+    else if(text.includes('data-voice-action="redo"'))need(html.includes("panel.querySelector('[data-voice-action=\"redo\"]').addEventListener('click'"),'Chat voice preview redo button has its explicit click handler.');
+    else if(text.includes('data-voice-action="cancel"'))need(html.includes("panel.querySelector('[data-voice-action=\"cancel\"]').addEventListener('click'"),'Chat voice preview cancel button has its explicit click handler.');
     else need(false,'Unclassified button without inline handler: #'+b.index+' at line '+b.line+' id='+b.id+'.');""",
     "button route audit recognizes dynamic chat voice preview controls",
 )
