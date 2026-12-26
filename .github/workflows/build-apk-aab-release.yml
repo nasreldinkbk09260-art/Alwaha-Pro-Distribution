@@ -164,7 +164,7 @@ jobs:
           workflow_path = Path('.github/workflows/build-apk-aab-release.yml')
           workflow_text = workflow_path.read_text(encoding='utf-8')
           helper_marker = '      - name: Align release audits with the public distribution workflow'
-          next_step_marker = '\\n      - name: Set up Deno for Edge Function type checks'
+          next_step_marker = '\n      - name: Set up Deno for Edge Function type checks'
           if helper_marker not in workflow_text:
               raise SystemExit('Runner compatibility helper was not found in temporary workflow fixture.')
           helper_start = workflow_text.index(helper_marker)
