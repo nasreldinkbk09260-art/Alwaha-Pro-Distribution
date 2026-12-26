@@ -189,7 +189,7 @@ jobs:
           'GITHUB_RUN_NUMBER', 'BUILD_NUMBER',
           'monotonic distribution build number')
           patch('scripts/release-preflight.mjs',
-          r'''!workflow.includes("  pull_request:\\n    branches:\\n      - main")''',
+          r'''!workflow.includes("  pull_request:\n    branches:\n      - main")''',
           r'''workflow.includes("  pull_request:")||!workflow.includes("  workflow_dispatch:")''',
           'no PR artifacts in public distribution repository')
           patch('scripts/release-preflight.mjs',
