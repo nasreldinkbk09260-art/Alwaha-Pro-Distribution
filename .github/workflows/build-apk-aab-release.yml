@@ -3,7 +3,7 @@ name: Alwaha-Pro • APK/AAB CI + main-only website publish
 # Runtime test harness newline matcher has been normalized.
 # Fullscreen audit follows the shared modal-stack close behavior.
 
-# Rebuild distribution from private main after the validated Jannat and Reels viewport fixes (2026-12-26).
+# Rebuild distribution from private main after validated Jannat, Reels and scroll-aware market viewport checks (2026-12-26).
 # Public distribution workflow: private source is checked out read-only; only verified artifacts are published here.
 on:
   push:
