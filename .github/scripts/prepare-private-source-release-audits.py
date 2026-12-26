@@ -159,4 +159,20 @@ patch(
     "offline cache audit verifies the one-key legacy reset without clearing public feeds",
 )
 
+patch(
+    "scripts/button-route-inventory-audit.mjs",
+    "  'index.html','production-polish.js','compatibility.js','games.js',",
+    "  'index.html','alwaha-first-run-onboarding.js','production-polish.js','compatibility.js','games.js',",
+    "button route audit includes external first-run guide handlers",
+)
+patch(
+    "scripts/button-route-inventory-audit.mjs",
+    r"""else if(b.id==='alwaha-free-network-consent')need(html.includes("byId('alwaha-free-network-consent').addEventListener('click',async()=>")&&html.includes('await openAlwahaMeshBridgeConsentSettings()'),'Free network manager consent action must route through the existing consent flow.');
+    else need(false,'Unclassified button without inline handler: #'+b.index+' at line '+b.line+' id='+b.id+'.');""",
+    r"""else if(b.id==='alwaha-free-network-consent')need(html.includes("byId('alwaha-free-network-consent').addEventListener('click',async()=>")&&html.includes('await openAlwahaMeshBridgeConsentSettings()'),'Free network manager consent action must route through the existing consent flow.');
+    else if(text.includes('data-voice-action="send"')&&text.includes('data-voice-action="redo"')&&text.includes('data-voice-action="cancel"'))need(html.includes("panel.querySelector('[data-voice-action=\\\"send\\\"]').addEventListener('click'")&&html.includes("panel.querySelector('[data-voice-action=\\\"redo\\\"]').addEventListener('click'")&&html.includes("panel.querySelector('[data-voice-action=\\\"cancel\\\"]').addEventListener('click'"),'Chat voice preview send, redo and cancel buttons must be delegated to their explicit click handlers.');
+    else need(false,'Unclassified button without inline handler: #'+b.index+' at line '+b.line+' id='+b.id+'.');""",
+    "button route audit recognizes dynamic chat voice preview controls",
+)
+
 print("PUBLIC_DISTRIBUTION_AUDIT_FIXTURE=READY")
