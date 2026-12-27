@@ -15,7 +15,7 @@ text = WORKFLOW.read_text(encoding="utf-8")
 # Remove this runner-only step from the workflow fixture so policy checks see
 # only the real public workflow, not the helper's own implementation text.
 start_marker = "\n      - name: Prepare release checks for public distribution repository"
-next_marker = "\n      - name: Set up Deno for Edge Function type checks"
+next_marker = "\n      - name:"
 removed = 0
 while start_marker in text:
     start = text.find(start_marker)
