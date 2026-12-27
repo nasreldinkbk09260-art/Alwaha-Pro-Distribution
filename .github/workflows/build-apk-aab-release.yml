@@ -4,7 +4,7 @@ name: Alwaha-Pro • APK/AAB CI + main-only website publish
 # Fullscreen audit follows the shared modal-stack close behavior.
 
 # Rebuild distribution from private main after validated Jannat, Reels and scroll-aware market viewport checks (2026-12-26).
-# Public distribution workflow: private source is checked out read-only; runner adapter runs independently in Android and web jobs.
+# Public distribution workflow: private source is checked out read-only; Android and web jobs reuse the generic runner-only audit adapter.
 on:
   push:
     branches:
