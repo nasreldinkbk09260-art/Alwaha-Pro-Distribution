@@ -827,7 +827,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
           VERSION_CODE: ${{ steps.build-version.outputs.version_code }}
           VERSION_NAME: '3.0.4'
           APP_ID: 'pro.alwaha.app'
@@ -840,6 +840,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/release-key.jks
           test -s android/release-key.jks
           chmod 600 android/release-key.jks
+          keytool -list -storetype PKCS12 -keystore android/release-key.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo 'PKCS12 keystore password and alias verified.'
           {
             printf '%s\n' 'storeFile=../release-key.jks'
             printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
@@ -1083,6 +1085,14 @@ jobs:
             echo 'Could not extract a valid 64-character APK signing certificate SHA-256 fingerprint.'
             exit 1
           fi
+          EXPECTED_CERT_SHA256='41d039324101241546173f196c0f781ec23b33003ca7d7be2eca5dc329a925fb'
+          if [[ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo 'APK signing certificate does not match the previously installed Alwaha-Pro release certificate.'
+            echo "Expected: $EXPECTED_CERT_SHA256"
+            echo "Received: $CERT_SHA256"
+            exit 1
+          fi
+          echo 'Existing Alwaha-Pro signing lineage verified.'
           CERT_SHA256_COLON="$(printf '%s' "$CERT_SHA256" | sed 's/../&:/g; s/:$//')"
           echo "APK signing certificate SHA-256: $CERT_SHA256"
           echo "APK signing certificate SHA-256 (colon-separated): $CERT_SHA256_COLON"
@@ -1248,7 +1258,7 @@ jobs:
 
   publish-release:
     name: Publish verified public Android beta APK release
-    if: github.ref == 'refs/heads/main' && needs.detect-release-changes.outputs.publish == 'true'
+    if: github.ref == 'refs/heads/main' && needs.detect-release-changes.outputs.publish == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-beta]')
     needs:
       - detect-release-changes
       - sql-regression
@@ -1334,6 +1344,24 @@ jobs:
           ref: main
           token: ${{ secrets.SOURCE_REPO_READ_TOKEN || secrets.ALWAHA_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_SOURCE_READ_TOKEN || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ || secrets.ALWAHA_PRO_DISTRIBUTION_SOURCE_READ_TOKEN || secrets.DISTRIBUTION_SOURCE_READ_TOKEN }}
           fetch-depth: 0
+
+      - name: Prepare release checks for public distribution repository
+        shell: bash
+        env:
+          DISTRIBUTION_WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          BASE_URL="https://raw.githubusercontent.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/$DISTRIBUTION_WORKFLOW_SHA"
+          curl --fail --location --silent --show-error --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
+            "$BASE_URL/.github/workflows/build-apk-aab-release.yml" \
+            --output .github/workflows/build-apk-aab-release.yml
+          curl --fail --location --silent --show-error --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
+            "$BASE_URL/.github/scripts/prepare-private-source-release-audits.py" \
+            --output "$RUNNER_TEMP/prepare-private-source-release-audits.py"
+          test -s .github/workflows/build-apk-aab-release.yml
+          test -s "$RUNNER_TEMP/prepare-private-source-release-audits.py"
+          python3 "$RUNNER_TEMP/prepare-private-source-release-audits.py"
+          echo 'Runner-only public distribution audit adapter completed.'
 
       - name: Verify public website links to the distribution release list
         shell: bash
