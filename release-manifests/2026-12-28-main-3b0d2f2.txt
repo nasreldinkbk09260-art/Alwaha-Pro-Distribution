@@ -1,0 +1,11 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 3b0d2f2f4db63016209017d38d9a264cc095459c
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Source-main review confirms the consolidated chat voice playback recovery and private-storage fallback, quoted audio MIME extension keys, improved chat-media and voice-recorder regression assertions, retained home-feed cache assertions, marketplace notification consent and unique-user fixtures, notification action syntax, and the Reels visual-test fixture correction.
+
+This manifest records the intended source revision for the public release pipeline. The pipeline must pass its SQL, secret-history, application/runtime, browser visual, Android compatibility, signing-certificate, APK/AAB checksum, and public website-output gates before release publication.
