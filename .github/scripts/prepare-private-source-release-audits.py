@@ -37,6 +37,14 @@ def patch(path: str, old: str, new: str, label: str) -> None:
         raise SystemExit(f"{label}: expected one exact source match, found {count}")
     file.write_text(source.replace(old, new), encoding="utf-8")
 
+def require_exact(path: str, expected: str, label: str) -> None:
+    source = Path(path).read_text(encoding="utf-8")
+    count = source.count(expected)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one exact source match, found {count}")
+
+
+
 
 # Release preflight: source/private credential policy, current migration name,
 # first-run public handlers, main-only branch policy and same-repository release.
@@ -46,9 +54,10 @@ patch(
     "if(!pagesWorkflow.includes('SOURCE_REPO_READ_TOKEN')||!pagesWorkflow.includes('Alwaha-Pro-Distribution')||!pagesWorkflow.includes('GH_TOKEN: ${{ github.token }}')||!pagesWorkflow.includes('contents: write')||",
     "public distribution credential policy",
 )
-patch(
+# The private source already uses the canonical timestamped migration path.
+# Assert it instead of trying to rewrite the superseded historical filename.
+require_exact(
     "scripts/release-preflight.mjs",
-    "const analyticsMigration=read('supabase/migrations/20261220120000_public_site_analytics.sql');",
     "const analyticsMigration=read('supabase/migrations/20261220065836_public_site_analytics_20261220.sql');",
     "current public analytics migration filename",
 )
