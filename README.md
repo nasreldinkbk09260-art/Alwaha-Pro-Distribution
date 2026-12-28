@@ -31,6 +31,8 @@ sha256sum -c Alwaha-Pro-Android.apk.sha256
 
 Compare the attached signing certificate information with the certificate of an already-installed app before attempting an in-place update.
 
+Each beta release includes build metadata that identifies the source commit and CI workflow run, so the published APK can be traced to its verified build.
+
 ## Ownership and permitted use
 
 Alwaha-Pro's original application code, brand, original interface designs, project documentation, and other project-owned materials are proprietary and all rights are reserved by their respective rights holders. Public access to this APK is permission to download, install, and use the application as a user under the official Terms of Use; it is not a license to copy, modify, redistribute, resell, or create derivative products from the proprietary Alwaha-Pro materials without prior written permission, except where applicable law permits.
