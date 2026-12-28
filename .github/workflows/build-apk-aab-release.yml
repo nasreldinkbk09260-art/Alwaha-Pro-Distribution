@@ -123,6 +123,7 @@ jobs:
     needs: sql-regression
     outputs:
       source_sha: ${{ steps.source-revision.outputs.sha }}
+      version_code: ${{ steps.build-version.outputs.version_code }}
     name: Build and verify signed Android APK/AAB
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -818,7 +819,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_CODE=$((2000 + GITHUB_RUN_NUMBER))
+          # Distribution run #60 maps to Android versionCode 2357.
+          # This stays above the last fully verified historical APK/AAB (2228).
+          VERSION_CODE=$((2297 + GITHUB_RUN_NUMBER))
+          if (( VERSION_CODE < 2229 )); then
+            echo "Refusing Android versionCode regression: $VERSION_CODE" >&2
+            exit 1
+          fi
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Configure Android ID, version and release signing
@@ -1101,7 +1108,7 @@ jobs:
           mkdir -p release
           cp "$APK" release/Alwaha-Pro-3.0.4.apk
           cp "$AAB" release/Alwaha-Pro-3.0.4.aab
-          BUILD_NUMBER=$((2000 + GITHUB_RUN_NUMBER))
+          BUILD_NUMBER="${{ steps.build-version.outputs.version_code }}"
           SOURCE_COMMIT="$(git rev-parse HEAD)"
           {
             printf 'application_id=pro.alwaha.app\n'
@@ -1296,7 +1303,7 @@ jobs:
             echo "Missing GitHub workflow token; refusing to publish." >&2
             exit 1
           fi
-          BUILD_NUMBER=$((2000 + GITHUB_RUN_NUMBER))
+          BUILD_NUMBER="${{ needs.build-android.outputs.version_code }}"
           TAG="v$APP_VERSION-beta.$BUILD_NUMBER"
           APK="release-artifact/Alwaha-Pro-Android.apk"
           CHECKSUM="release-artifact/Alwaha-Pro-Android.apk.sha256"
