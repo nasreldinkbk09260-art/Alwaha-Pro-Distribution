@@ -1,0 +1,15 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 422b0ac29f5e1dff636dafd4f18d81b516e4a7b7
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Baseline: distribution Run #34 (source commit cdd3602b62c1c2bd88a832f140aabeaf38b0cba1) completed every audit, 10-viewport browser acceptance, Android project preparation, signed APK/AAB build, existing signing-certificate verification and SHA-256 artifact verification.
+
+Keep all application changes merged after that baseline. They include offline vault and service-worker cache behavior, marketplace message notification SQL and policy, offline marketplace reliability, public sharing updates, native accessible voice controls and voice replay/recovery. Do not roll back to the older baseline source. Voice-note recovery PR #107 was merged into main (merge commit 88d1c3334c3e6ef35be4cb19959b61dd028a31bc); the PR changed index.html and its chat-media offline audit.
+
+Current acceptance-harness adjustments preserve production behavior: real Reels trigger overlay verification; wait for the shared modal post-dismiss shield before reopening the mesh manager; and wait for the same shield before navigating from the manager to profile theme settings.
+
+Publish only if SQL, full-history secret scan, application/runtime/security audits, full 10-viewport browser acceptance, signed APK/AAB, existing signing certificate fingerprint and checksums, and public website output verification all pass.
