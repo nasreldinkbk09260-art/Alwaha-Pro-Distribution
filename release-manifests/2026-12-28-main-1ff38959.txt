@@ -1,0 +1,15 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 1ff3895953bebf5df7b296166f0693f8a0a6cbeb
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Mainline repairs: voice-note playback recovery/private Storage fallback; audio MIME extension mappings; chat media and voice preview audits; home cache regression checks; marketplace notification consent and fixture corrections; notification action repair; modal shell explicit Reels backdrop dismissal whitelist.
+
+Reels acceptance verified in the previous run: production menu opens, overlay remains above video and receives pointer hit-tests, scrim is visible, background lock is active, tapping the visible/enabled scrim dismisses the menu, and body lock is released. The notification->market navigation also now passes.
+
+Visual acceptance timing: wait 450ms after closing modals/pages that return to underlying navigation. This respects the modal shell's intentional 360ms interaction shield without weakening production protection. Added waits after notification center, market transactions page, market chat, and theme settings close. Keep the 10-viewport matrix as a blocking gate.
+
+Build and publish only if all checks pass: full-history secret scan, disposable PostgreSQL marketplace SQL, runtime/security/admin/auth/chat/mesh/call/notification/market audits, all 10 Chrome viewport profiles, Android package creation, update-compatible signing cert fingerprint and lineage, APK/AAB checksums, target API 36, Play Protect permission audit, and public web verification. Never bypass a failing gate or replace the published APK before signing compatibility is verified.
