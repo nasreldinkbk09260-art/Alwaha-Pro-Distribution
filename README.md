@@ -19,7 +19,7 @@ Do not upload source archives, signing keystores, passwords, API secrets, or pri
 
 Choose the newest release marked **Pre-release**, then download the APK, its SHA-256 sidecar, and the signing certificate from that same release. The `releases/latest/download` URL is reserved for GitHub's latest non-prerelease release, so it is not used for beta downloads.
 
-New beta releases are built from the private source repository's `main` branch only after the configured SQL and security checks pass and CI verifies that the APK signing certificate matches the established Alwaha-Pro update certificate. CI checks the inline application JavaScript and chat/offline-media regression audits before packaging, then verifies the APK signature, established update certificate and checksum before publishing.
+New beta releases are built from the private source repository's `main` branch only after the configured SQL and security checks pass and CI verifies that the APK signing certificate matches the established Alwaha-Pro update certificate. CI checks the inline application JavaScript, microphone cleanup, recovered-audio MIME handling and offline-cache regression audits before packaging, then verifies the APK signature, established update certificate and checksum before publishing.
 
 ## Verify an APK
 
