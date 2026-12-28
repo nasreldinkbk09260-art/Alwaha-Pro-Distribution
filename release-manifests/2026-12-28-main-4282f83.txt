@@ -1,0 +1,13 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 4282f83f1c6aa46b62028c87850df19af85393b5
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Source-main consolidation review: merged PR #107 voice-note playback recovery for both sender and recipient, including authenticated private Storage fallback and fresh signed-URL retry; quoted audio MIME extension keys; chat media and voice-preview regression audits; home-feed cache assertions; marketplace notification consent and unique-user fixtures; notification action expression repair.
+
+Mobile visual acceptance: the Reels overlay test now uses the real production trigger and verifies menu/scrim layering, hit testing and outside-tap dismissal. The free-network manager test now waits for the shared modal post-dismiss interaction shield before reopening the manager to test Escape/Android Back; this preserves production interaction protection rather than weakening it.
+
+Publish only if all CI gates pass: SQL regression, full-history secret scan, app/runtime/security audits, 10-viewport Chrome visual acceptance, signed APK/AAB build, existing signing-certificate fingerprint, APK checksums, and public website output verification.
