@@ -19,6 +19,8 @@ Do not upload source archives, signing keystores, passwords, API secrets, or pri
 
 Choose the newest release marked **Pre-release**, then download the APK, its SHA-256 sidecar, and the signing certificate from that same release. The `releases/latest/download` URL is reserved for GitHub's latest non-prerelease release, so it is not used for beta downloads.
 
+New beta releases are built from the private source repository's `main` branch only after the configured SQL and security checks pass and CI verifies that the APK signing certificate matches the established Alwaha-Pro update certificate.
+
 ## Verify an APK
 
 Download `Alwaha-Pro-Android.apk` and `Alwaha-Pro-Android.apk.sha256` from the same release, then run:
