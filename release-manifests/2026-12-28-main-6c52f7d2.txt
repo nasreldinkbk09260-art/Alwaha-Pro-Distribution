@@ -1,0 +1,13 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 6c52f7d2d4b9c49783a0629d4d02a29c0894f21e
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Release fixes consolidated in main: voice-note playback recovery and private Storage fallback; audio MIME extension keys; chat media and voice-preview regression audits; home-feed cache assertions; marketplace notification consent and unique-user fixtures; notification action expression repair; corrected Reels visual acceptance timing for the modal shell's 360ms post-dismiss interaction shield.
+
+Production modal fix: the Reels menu and its full-screen backdrop are sibling elements. The modal shell correctly blocks arbitrary clicks outside the active dialog, but it also blocked the Reels backdrop's explicit dismiss handler. The guard now permits only the visible, enabled #floating-options-backdrop target while #floating-options-menu is active; every other outside interaction remains blocked. The visual test verifies menu open, overlay stacking/hit testing, body lock, backdrop dismissal, and body-lock release.
+
+Publish only if every configured gate passes: marketplace SQL regression, full-history secret scan, all release/runtime/security audits, all 10 Chrome viewport profiles, signed APK/AAB build, update-compatible signing certificate fingerprint, checksums, and public website output verification. Do not bypass a failed gate or replace the currently published APK until signing lineage is verified.
