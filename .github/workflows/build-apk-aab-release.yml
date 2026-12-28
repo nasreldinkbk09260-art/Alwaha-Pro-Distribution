@@ -237,6 +237,10 @@ jobs:
           test -s alwaha-call-feedback.js
           test -s scripts/call-signaling-runtime-test.mjs
           test -s scripts/adaptive-video-quality-runtime-test.mjs
+          test -s alwaha-chat-media-progressive.js
+          test -s alwaha-chat-modern.css
+          test -s scripts/chat-media-progressive-runtime-test.mjs
+          test -s scripts/chat-legacy-attachment-metadata-runtime-test.mjs
           test -s compatibility.js
           test -s alwaha-local-vault.js
           test -s alwaha-experience.js
