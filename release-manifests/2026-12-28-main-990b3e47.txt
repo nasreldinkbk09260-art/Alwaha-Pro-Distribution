@@ -1,0 +1,13 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 990b3e47f432def44ae6b4bd5fa0b47c615f3aed
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Source-main consolidation review: voice-note playback recovery and private Storage fallback; quoted audio MIME extension keys; chat media and voice-preview regression audits; retained home-feed cache assertions; marketplace notification consent and unique-user fixtures; notification action expression repair.
+
+This build additionally corrects the mobile visual-acceptance fixture: it invokes the same no-argument Reels menu toggle as the production action, records the actual menu/scrim/z-index/hit-test diagnostics before cleanup, and then verifies outside-tap dismissal. The previous fixture passed its menu node removal result into a diagnostics assertion and failed at the Reels overlay gate.
+
+Publish only if all CI gates pass: SQL regression, full-history secret scan, app/runtime/security audits, 10-viewport Chrome visual acceptance, signed APK/AAB build, existing signing-certificate fingerprint, APK checksums, and public website output verification.
