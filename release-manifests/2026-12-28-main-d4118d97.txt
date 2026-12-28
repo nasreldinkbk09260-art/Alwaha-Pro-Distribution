@@ -1,0 +1,13 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-28
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: d4118d97fb8591000a3513f62f811d917243d770
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Source-main consolidation review: voice-note playback recovery and private Storage fallback; quoted audio MIME extension keys; chat media and voice-preview regression audits; retained home-feed cache assertions; marketplace notification consent and unique-user fixtures; notification action expression repair.
+
+This build corrects the Reels mobile visual fixture by cloning the actual production Reels action button and explicitly reusing its compiled click handler. The previous synthetic button attempted to compile a new inline onclick handler at runtime; the test clicked it but the production menu remained closed. The revised fixture confirms that the copied handler is identical to the production handler, then verifies menu/scrim state, menu z-index and tap hit-testing over a synthetic video layer, background scroll lock, and outside-tap dismissal.
+
+Build and publish only if all CI gates pass: marketplace SQL regression, complete Git-history secret scan, app/runtime/security audits, 10-viewport Chrome visual acceptance, signed APK/AAB build, existing signing-certificate fingerprint, APK/AAB checksum verification, and public website output verification. Do not bypass a failed gate or replace the existing published APK until the update-compatible signing lineage is verified.
