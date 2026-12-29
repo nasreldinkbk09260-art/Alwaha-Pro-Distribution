@@ -1,0 +1,17 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-29
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 77c1316fa648be3bbabf06ff524eda78d73ce1a7
+Source pull requests: #117, #118, #119, #120, #121, #122, #123
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Public release scope:
+- Transparent presentation for audio-only messages in direct and marketplace chat; recording, send, storage, retry, signed URL recovery and playback logic remain unchanged.
+- Website includes the vintage envelope hero and real app icon on its seal, monochrome style, canonical URL, dynamic latest-release APK link and honest public counters.
+- Search snippets, H1 and image alternative text improved; SoftwareApplication metadata, social previews and sitemap are refreshed. Public IndexNow token is at the site root; six changed public URLs were submitted successfully.
+- The public app/site exclude the private admin app, admin API, service-role keys, user content, keystores, source archives and private project configuration.
+- Service-worker registration URL now matches the v8 cache namespace implemented by sw.js so browsers can request the current worker consistently.
+
+Publish only after every configured SQL, full-history secret, runtime/security, compatibility, web, Android signing, update-certificate, checksum and public-access gate succeeds. Failed candidates must not replace the existing published APK.
