@@ -1,9 +1,10 @@
-Alwaha-Pro public beta release candidate
+Alwaha-Pro public beta release candidate — NOT PUBLISHED
 Date: 2026-12-29
 Source repository: nasreldinkbk09260-art/Alwaha-Pro
 Source branch: main
 Source commit: b7398052510211085322fb9e15b18a0fec2a7b2a
 Source pull request: #117
+Publication status: Blocked before APK build by the public-discovery-audit text check. No release tag or APK was published from this candidate. Superseded by source commit a0cd51e04f504bb873a0814a76c569a71e8f8696.
 Application ID: pro.alwaha.app
 Application version: 3.0.4
 
