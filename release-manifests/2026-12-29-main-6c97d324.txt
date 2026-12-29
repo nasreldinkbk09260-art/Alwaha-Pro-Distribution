@@ -1,0 +1,21 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-29
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 6c97d324e7fb2faf511860f6a6f52f0ea9d75d0d
+Source pull request: #125
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Public release scope:
+- Adds automatic language selection from device language tags (BCP 47), including Arabic Egypt (ar-EG), Arabic Sudan (ar-SD), and English. Manual Arabic/English override remains available. Unsupported device languages are detected and use English as a temporary fallback; full translation packs are not yet published for every language.
+- Adds a public English landing page and a Sudan-focused Arabic landing page, automatic language routing for the generic official landing page, reciprocal hreflang metadata, and sitemap entries.
+- Adds explicit user-initiated app/website share actions and ready-to-use WhatsApp, Telegram, Facebook and email share links. No contacts are read, no invitations are sent automatically, and no posts are published on a user's behalf.
+- Keeps user-generated posts and private messages in their original language. User content is not sent to a third-party translation service.
+- Describes nearby encrypted sharing accurately: compatible nearby Android devices can transfer messages/files locally after both sides enable the feature and grant permissions. It is not free long-distance internet; normal online services may consume data. Local live calls require a supported direct Wi-Fi Direct connection.
+- Increases service-worker cache namespace to v9 and precaches the versioned language runtime.
+- The public website and release exclude the private admin application, admin credentials, service-role keys, keystores, private configuration, source archives and private user records.
+
+Publication requirements:
+- Full-history secret scan, SQL tests, release preflight, chat/audio and privacy/security audits, language auto-detection runtime tests, 10-profile Chrome visual acceptance, web build/private-material exclusion, Android build, update-compatible signature/certificate verification, checksum verification and final public asset access checks must all pass.
+- Failed candidates must not replace the currently published beta.
