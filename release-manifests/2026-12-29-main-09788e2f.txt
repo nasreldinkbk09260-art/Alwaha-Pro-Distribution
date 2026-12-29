@@ -1,0 +1,26 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-29
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 09788e2fe9e3574677def6d325428e01666e290c
+Source pull requests: #125, #126
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Public release scope:
+- Automatic language selection reads device language tags (BCP 47), including Arabic Egypt (ar-EG), Arabic Sudan (ar-SD), and English. Arabic is RTL; English is LTR. Manual Arabic/English overrides remain available.
+- Legacy installs that stored Arabic during startup without a real manual choice now migrate to auto-detect. An explicit-choice marker preserves real manual selections.
+- Unsupported device languages are detected and use English as a temporary fallback. The current interface has Arabic plus partial English coverage; complete translations for every world language are not claimed.
+- Public English and Sudan-focused landing pages include alternate hreflang links, region-aware language choices, social previews and sitemap entries. Directly shared regional URLs stay on their intended page unless the visitor has chosen another language.
+- Explicit share actions on the app home and official website share only the public official landing page. The share function is audited to reject APK filenames or releases/download URLs. It never reads contacts, auto-sends invitations or posts on the user's behalf.
+- User-generated posts and private messages remain in their original language; user text is not sent to an external translation service.
+- Local encrypted sharing is described accurately: compatible nearby Android phones can transfer messages and files locally after consent and permissions. This is not free long-distance internet; normal online functions may consume data. Local live calls require a supported direct Wi-Fi Direct connection.
+- Service Worker namespace is v9 and includes the language runtime in versioned precache entries.
+- The public web output excludes the separate admin app, admin credentials, service-role keys, keystores, private configuration, source archives and private user records.
+
+Prior candidate status:
+- Workflow run #71 built the public web successfully and passed full-history secret scan, SQL, release preflight, offline-cache and language runtime checks, but Android stopped on a legacy field-repair audit that rejected the official-page share function by name alone. PR #126 corrected the audit so it allows only the fixed official website URL and explicitly rejects APK direct-sharing routes. Run #71 was not published.
+
+Publication requirements:
+- Full-history secret scan, SQL tests, release preflight, public-discovery, offline-cache, language runtime and share-route tests, all security/runtime audits, 10-profile Chrome visual acceptance, web private-material exclusion, Android build, update-compatible signature/certificate verification, checksum verification and final public asset access checks must all pass.
+- Failed candidates must not replace the currently published beta 2367.
