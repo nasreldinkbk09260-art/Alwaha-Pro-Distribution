@@ -1,0 +1,23 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-29
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 6ffb7c22a9f1f510c621271d4e1a981d2f8dba56
+Source pull requests: #125, #126, #127
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Public release scope:
+- Automatic language selection uses BCP 47 device locales, including Arabic Egypt (ar-EG), Arabic Sudan (ar-SD), and English. Arabic is RTL; English is LTR. Manual Arabic/English overrides remain available.
+- Legacy installs whose old startup code saved Arabic implicitly now migrate to automatic device-language selection. A separate explicit-choice marker preserves genuine manual choices.
+- Unsupported locales are detected and use English as a temporary fallback. Arabic coverage is the base and English coverage remains partial; full translation packs for every world language are not claimed.
+- Public English and Sudan-focused landing pages, language routing, hreflang alternates, sitemap entries and region-specific social previews are included.
+- The app and official site provide explicit sharing of the public official landing page. Tests prohibit direct APK file sharing, automatic contact uploads, mass invitations or posting on a user's behalf.
+- Posts and private messages stay in the language written by their authors; user content is not sent to external machine-translation services.
+- Nearby encrypted sharing is described accurately: compatible nearby Android phones transfer messages/files locally after both users enable the feature and permissions. This is not free long-distance internet. Normal online features may consume mobile data; local live calls require supported direct Wi-Fi Direct.
+- Service-worker cache namespace is v9; the language runtime is versioned and precached.
+- Public web output excludes the private administration app, credentials, service-role keys, signing keys, private configuration, source archives and private user records.
+
+Publication requirements:
+- Full-history secret scan, SQL tests, release preflight, public-discovery, offline-cache, language migration/runtime and app-share route tests, all privacy/security/runtime audits, 10-profile Chrome visual acceptance, web private-material exclusion, Android build, update-compatible signing/certificate checks, checksum verification and final public asset access checks must all pass.
+- A failed candidate must never replace the current published beta.

@@ -1,4 +1,4 @@
-Alwaha-Pro public beta release candidate
+Alwaha-Pro public beta release candidate — NOT PUBLISHED
 Date: 2026-12-29
 Source repository: nasreldinkbk09260-art/Alwaha-Pro
 Source branch: main
@@ -20,6 +20,8 @@ Public release scope:
 
 Prior candidate status:
 - Workflow run #71 built the public web successfully and passed full-history secret scan, SQL, release preflight, offline-cache and language runtime checks, but Android stopped on a legacy field-repair audit that rejected the official-page share function by name alone. PR #126 corrected the audit so it allows only the fixed official website URL and explicitly rejects APK direct-sharing routes. Run #71 was not published.
+
+Publication status: Workflow run #72 passed the SQL, history secret scan, web build, offline-cache audit, public-discovery audit and most Android runtime checks. It stopped only because the language runtime test still asserted the pre-migration string for implicit Arabic defaults. PR #127 updated that assertion to require the explicit-choice marker. No APK from #72 was published; this candidate is superseded by 6ffb7c22a9f1f510c621271d4e1a981d2f8dba56.
 
 Publication requirements:
 - Full-history secret scan, SQL tests, release preflight, public-discovery, offline-cache, language runtime and share-route tests, all security/runtime audits, 10-profile Chrome visual acceptance, web private-material exclusion, Android build, update-compatible signature/certificate verification, checksum verification and final public asset access checks must all pass.
