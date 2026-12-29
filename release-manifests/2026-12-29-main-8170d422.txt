@@ -1,0 +1,25 @@
+Alwaha-Pro public beta release candidate
+Date: 2026-12-29
+Source repository: nasreldinkbk09260-art/Alwaha-Pro
+Source branch: main
+Source commit: 8170d42275b36f50ab1fd92729da6730970d319f
+Source pull requests: #125, #126, #127, #128
+Application ID: pro.alwaha.app
+Application version: 3.0.4
+
+Public release scope:
+- Automatic device language detection via BCP 47, including ar-EG, ar-SD and English; Arabic RTL, English LTR; manual overrides respected.
+- Legacy implicit Arabic selection migrates to auto mode; only actual manual selection is retained in a separate preference marker.
+- English and Sudan-focused public pages, language routing, hreflang alternates and sitemap entries. Unsupported device languages use English fallback until reviewed full translation packs exist.
+- Explicit voluntary sharing from the app shares only the official website page. No contacts are read, no invites are sent automatically, and no APK files are shared directly from the app.
+- Accurate nearby feature description: compatible nearby Android devices can exchange encrypted messages/files locally after consent and permissions; not free long-distance internet. Ordinary online features may use data; local live calls need a supported direct Wi-Fi Direct link.
+- User messages/posts stay in their original language; no user content is sent to external translation services.
+- Service Worker v9 and language runtime precache are versioned for update-in-place.
+- Public pages/build exclude the standalone admin app, credentials, service-role keys, signing keys, private settings, source archives and private user records.
+
+Prior candidate:
+- Workflow #73 passed secret scan, SQL, web verification, language runtime and several Android audits, but the home-section acceptance test rejected the new official-link share action by symbol name. PR #128 fixes the test to allow the official public website URL only and still reject APK sharing. #73 did not publish an APK.
+
+Release gate requirements:
+- Full history secret scan, SQL regression, web build/private material exclusion, release preflight, public-discovery, offline-cache, language runtime and home-section share-safety audits, all other runtime/privacy/security audits, 10-profile Chrome visual acceptance, Android build, update-compatible signature/certificate, SHA-256 and final public asset access must all pass.
+- Failed candidates must not replace the published beta.
