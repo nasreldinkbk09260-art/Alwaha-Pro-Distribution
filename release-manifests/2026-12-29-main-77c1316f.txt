@@ -1,4 +1,4 @@
-Alwaha-Pro public beta release candidate
+Alwaha-Pro public beta release candidate — NOT PUBLISHED
 Date: 2026-12-29
 Source repository: nasreldinkbk09260-art/Alwaha-Pro
 Source branch: main
@@ -13,5 +13,7 @@ Public release scope:
 - Search snippets, H1 and image alternative text improved; SoftwareApplication metadata, social previews and sitemap are refreshed. Public IndexNow token is at the site root; six changed public URLs were submitted successfully.
 - The public app/site exclude the private admin app, admin API, service-role keys, user content, keystores, source archives and private project configuration.
 - Service-worker registration URL now matches the v8 cache namespace implemented by sw.js so browsers can request the current worker consistently.
+
+Publication status: Workflow run #69 passed the SQL, secret-history, release-preflight, public-web, and nine of ten browser viewports. The 320×640 viewport moved to Reels instead of Games because the test clicked before the intentional 360ms post-modal interaction shield expired. Android packaging and public release were skipped; no APK from this candidate was published. Superseded by source commit 23c20230ce2e5e7c43e325f2b80e2d442ad07760.
 
 Publish only after every configured SQL, full-history secret, runtime/security, compatibility, web, Android signing, update-certificate, checksum and public-access gate succeeds. Failed candidates must not replace the existing published APK.
