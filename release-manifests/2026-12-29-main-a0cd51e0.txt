@@ -1,4 +1,4 @@
-Alwaha-Pro public beta release candidate
+Alwaha-Pro public beta release candidate — NOT PUBLISHED
 Date: 2026-12-29
 Source repository: nasreldinkbk09260-art/Alwaha-Pro
 Source branch: main
@@ -13,5 +13,7 @@ Release presentation updates consolidated in main:
 - Usage indicators remain distinct and sourced: aggregate page views, official-site download-button clicks, and GitHub APK asset download totals. None is described as an installation count or unique-user count; no synthetic counts are introduced.
 - Search metadata, SoftwareApplication structured data, social preview and sitemap last-modified fields refreshed. The public discovery audit now validates the live latest-release APK asset resolver rather than requiring an obsolete fixed button label.
 - Administration application and its backend remain unchanged and excluded from the public web output and public Android release.
+
+Publication status: Workflow run #66 failed the chat release audit because its cache-buster assertion still referenced the previous stylesheet version. Android packaging and public release were skipped; no APK from this candidate was published. Superseded by source commit 2e05f6c94709ae8e2322a832e03c4309a477022a.
 
 Publish only if every configured gate passes: marketplace SQL regression, full-history secret scan, release/runtime/security audits, browser visual acceptance, signed APK/AAB build, update-compatible signing certificate fingerprint, checksums and public website output verification. Do not bypass a failed gate or replace the currently published APK until signing lineage is verified.
