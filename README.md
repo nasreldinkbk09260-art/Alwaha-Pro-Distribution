@@ -24,6 +24,8 @@ Choose the newest release marked **Pre-release**, then download the APK, its SHA
 
 New beta releases are built from the private source repository's `main` branch only after the configured SQL and security checks pass and CI verifies that the APK signing certificate matches the established Alwaha-Pro update certificate.
 
+The current validated source head is `60b68f2eec8a1300bc7bebb8ed5c1ad3857972c9`. This revision also audits the separate Admin app's locked `minimatch` and `tar` security overrides before its web UI is built. The next public beta is produced from this source head only after mobile visual acceptance, Android signing, certificate and checksum verification all pass.
+
 The public beta pipeline validates the Reels options overlay above video by temporarily moving the real production action button into the video fixture, then restoring its original DOM position and attributes. CI checks inline JavaScript, microphone cleanup, voice-note preview before sending, recovered-audio MIME handling, offline media recovery, retained home-feed cache behavior, and Reels overlay layering before packaging; it then verifies the APK signature, established update certificate and checksum.
 
 ## Verify an APK
