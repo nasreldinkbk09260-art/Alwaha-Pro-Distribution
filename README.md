@@ -12,6 +12,8 @@ Do not upload source archives, signing keystores, passwords, API secrets, or pri
 ## Download Android beta releases
 
 - [Download the current official Android beta APK](https://alwaha-pro.pages.dev/download)
+
+The short `https://alwaha-pro.pages.dev/download` route opens the official live-download section at `https://alwaha-pro.pages.dev/official/#download`. That page resolves the newest verified public beta from GitHub Releases, so the shortcut does not need to be changed for each build.
 - [Browse verified public Android beta releases and verification files](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
 - [Official Alwaha-Pro website](https://alwaha-pro.pages.dev/)
 - [Official Facebook page](https://www.facebook.com/share/1HweNWAsqA/)
