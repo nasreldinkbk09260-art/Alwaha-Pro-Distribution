@@ -1415,10 +1415,10 @@ jobs:
           const expected = {
             'cross-spawn': '7.1.2',
             'glob': '14.0.7',
-            'minimatch': '11.0.10',
-            'tar': '8.0.5',
+            'minimatch': '11.0.28',
+            'tar': '8.2.3',
             'semver': '7.8.6',
-            '@isaacs/nonrecursive-glob-match': '1.1.0'
+            '@isaacs/nonrecursive-glob-match': '1.1.13'
           };
           for (const [name, version] of Object.entries(expected)) {
             const actual = packages['node_modules/' + name]?.version;
