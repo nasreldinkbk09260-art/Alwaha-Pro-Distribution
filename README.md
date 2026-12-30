@@ -11,7 +11,8 @@ Do not upload source archives, signing keystores, passwords, API secrets, or pri
 
 ## Download Android beta releases
 
-- [Browse verified public Android beta releases](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
+- [Download the current official Android beta APK](https://alwaha-pro.pages.dev/download)
+- [Browse verified public Android beta releases and verification files](https://github.com/nasreldinkbk09260-art/Alwaha-Pro-Distribution/releases)
 - [Official Alwaha-Pro website](https://alwaha-pro.pages.dev/)
 - [Official Facebook page](https://www.facebook.com/share/1HweNWAsqA/)
 - [Recommend Alwaha-Pro](https://alwaha-pro.pages.dev/official/#recommend)
