@@ -522,12 +522,42 @@ jobs:
       - name: Run standalone admin security audit
         run: npm run audit:admin
 
-      - name: Build Admin web UI and compile every inline script
+      - name: Validate Admin security-patched dependency lock
+        working-directory: admin-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const root = lock.packages?.[''];
+          const packages = lock.packages || {};
+          if (pkg.license !== 'UNLICENSED' || root?.license !== 'UNLICENSED') throw new Error('Admin package and lockfile must remain proprietary.');
+          if (pkg.devDependencies?.['@capacitor/cli'] !== '8.7.1' || root?.devDependencies?.['@capacitor/cli'] !== '8.7.1') throw new Error('Admin Capacitor CLI lock entry is stale.');
+          const expected = {
+            'cross-spawn': '7.1.2',
+            'glob': '14.0.7',
+            'minimatch': '11.0.28',
+            'tar': '8.2.3',
+            'semver': '7.8.6',
+            '@isaacs/nonrecursive-glob-match': '1.1.13'
+          };
+          for (const [name, version] of Object.entries(expected)) {
+            const actual = packages['node_modules/' + name]?.version;
+            if (actual !== version) throw new Error('Missing or unexpected patched Admin dependency ' + name + ': ' + actual);
+          }
+          if (pkg.overrides?.minimatch !== '11.0.28' || pkg.overrides?.tar !== '8.2.3') throw new Error('Admin package overrides do not pin the current patched dependencies.');
+          console.log('Admin dependency lock and security overrides are current.');
+          NODE
+
+      - name: Install, audit and build Admin web UI
         working-directory: admin-app
         shell: bash
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
+          npm audit --audit-level=moderate
           npm run build
 
       - name: Regenerate and audit the security-patched dependency lock
